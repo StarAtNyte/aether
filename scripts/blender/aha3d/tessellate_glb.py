@@ -66,7 +66,9 @@ pts = [p for ob in meshes for p in world_corners(ob)]
 lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
 hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
 floors = [ob for ob in meshes if 'floor' in ob.name.lower()]
-floor_top = max((p.z for ob in floors for p in world_corners(ob)), default=lo.z)
+# the floor is the widest of them (a floor lamp is one by name only)
+footprint = lambda ob: max(p.x for p in world_corners(ob)) - min(p.x for p in world_corners(ob)) + max(p.y for p in world_corners(ob)) - min(p.y for p in world_corners(ob))
+floor_top = max(p.z for p in world_corners(max(floors, key=footprint))) if floors else lo.z
 shift = Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -floor_top))
 for ob in scene.objects:
     ob.animation_data_clear()  # the photo camera is keyframed; the exporter would put it back at its keyed pose
@@ -78,7 +80,7 @@ lo, hi = lo + shift, hi + shift
 def three(v):  # Blender (x, y, z) -> glTF / three.js (x, z, -y)
     return [round(v.x, 4), round(v.z, 4), round(-v.y, 4)]
 
-meta = {'bounds': {'min': three(Vector((lo.x, hi.y, lo.z))), 'max': three(Vector((hi.x, lo.y, hi.z)))}}
+meta = {'shift': list(shift), 'bounds': {'min': three(Vector((lo.x, hi.y, lo.z))), 'max': three(Vector((hi.x, lo.y, hi.z)))}}
 cam = next((o for o in scene.objects if o.type == 'CAMERA'), None)
 if cam:
     pos = cam.matrix_world.translation
