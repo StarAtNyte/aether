@@ -240,12 +240,15 @@ for ob in sources:
     face_outward(mesh)
     cp = bpy.data.objects.new(ob.name + '_baked', mesh)
     cp.matrix_world = ob.matrix_world.copy()
+    if 'bake_px' in ob:
+        cp['bake_px'] = ob['bake_px']
     out_col.objects.link(cp)
     sx, sy, sz = ob.matrix_world.to_scale()
     area = sum(p.area for p in mesh.polygons) * abs(sx * sy * sz) ** (2 / 3)
     # at least DENSITY, and room for every face of a small detailed object
     want = max(math.sqrt(area) * DENSITY, math.sqrt(len(mesh.polygons) * 24), 128)
     size = int(min(4096, 2 ** round(math.log2(want))))
+    size = int(ob.get('bake_px', size))  # small print and fine weave can ask for more
     render_uv = next((u.name for u in mesh.uv_layers if u.active_render), None)
     uv = mesh.uv_layers.new(name='BakeUV')
     mesh.uv_layers.active = uv
@@ -343,7 +346,7 @@ for k, (cp, img, temp, size) in enumerate(jobs):
         before, (used, _) = used, unwrap(cp, size)
         print(f'BAKE: cut {cp.name}, texture used {before:.0%} -> {used:.0%}', flush=True)
     area = sum(p.area for p in cp.data.polygons) * abs(math.prod(cp.matrix_world.to_scale())) ** (2 / 3)
-    if size < 2048 and size * math.sqrt(used / max(area, 1e-9)) < DENSITY * 0.6:  # folds and gaps left it blurred
+    if size < 2048 and 'bake_px' not in cp and size * math.sqrt(used / max(area, 1e-9)) < DENSITY * 0.6:  # folds and gaps left it blurred
         img.scale(size * 2, size * 2)
         jobs[k] = (cp, img, temp, size * 2)
 print(f'BAKE: prepared {len(jobs)} copies in {time.time() - t0:.0f}s', flush=True)

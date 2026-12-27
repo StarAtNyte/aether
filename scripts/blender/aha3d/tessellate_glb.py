@@ -1,12 +1,14 @@
 """Finish a baked room GLB for the web: split long edges, put the floor at y = 0, mark materials unlit.
 
-blender -b --python tessellate_glb.py -- IN.glb OUT.glb [MAX_EDGE_M]    (IN may be a glob: the parts of a sharded bake)
+blender -b --python tessellate_glb.py -- IN.glb OUT.glb [MAX_EDGE_M] [ENTITIES.json]    (IN may be a glob: the parts of a sharded bake)
 
 - Long edges are split until none is longer than MAX_EDGE_M (default 0.6 m): software renderers mis-clip
   huge triangles that cross the camera plane, and the floor and ceiling are a few such triangles.
 - The room is centred on the origin with its floor's top at y = 0 (Aether's ground).
 - The outdoor view (WorldBackdrop) goes to its own outside.glb.
 - Every material gets KHR_materials_unlit: the lighting is baked into the textures and must not be lit again.
+- ENTITIES.json ({"entities": {id: {"objects": [names]}}}) names the pieces that stay separate in the world (a rug in a shop):
+  each goes to pieces/ID.glb instead of the room, and OUT.json says where it stands.
 - OUT.json next to OUT.glb holds the photo camera (position, target, vertical fov in degrees, yaw) and the
   room bounds, in glTF / three.js axes (y up).
 """
@@ -24,6 +26,7 @@ from mathutils import Vector
 a = sys.argv[sys.argv.index('--') + 1:]
 src, dst = a[0], a[1]
 max_edge = float(a[2]) if len(a) > 2 else 0.6
+pieces = json.load(open(a[3]))['entities'] if len(a) > 3 else {}
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 for part in sorted(glob.glob(src)):
@@ -124,6 +127,15 @@ def export(objects, path):
         f.write(struct.pack('<4sII', b'glTF', 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<I4s', len(js), b'JSON') + js + rest)
 
 
+if pieces:
+    os.makedirs(os.path.join(os.path.dirname(dst), 'pieces'), exist_ok=True)
+    meta['pieces'] = {}
+    for name, piece in pieces.items():
+        obs = [bpy.data.objects[n + '_baked'] for n in piece['objects']]
+        meshes = [o for o in meshes if o not in obs]
+        export(obs, os.path.join(os.path.dirname(dst), 'pieces', name + '.glb'))
+        a3 = [three(p) for ob in obs for p in world_corners(ob)]
+        meta['pieces'][name] = {'min': [min(p[i] for p in a3) for i in range(3)], 'max': [max(p[i] for p in a3) for i in range(3)]}
 export(meshes + ([cam] if cam else []), dst)
 outside = [o for o in scene.objects if o.name.startswith('WorldBackdrop')]
 if outside:

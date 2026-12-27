@@ -26,6 +26,8 @@ lines first; place and size things from the points, not by guess.
 
 - One texture is baked per object: roughly 100 to 500 objects, under about 1.5 million triangles in all. An object over 60,000
   triangles is reduced, so split it (a plant's leaves in groups, one object per cushion).
+- About 400 texture pixels per metre. An object with small print or a very fine weave can ask for more: custom property `bake_px`
+  (512, 1024, 2048 or 4096), its texture's size. Use it sparingly; every step up is four times the download.
 - Closed meshes with outward normals. No hair, no volumes. Images packed.
 - Light is captured from the photo's camera, so reflections do not move.
 
