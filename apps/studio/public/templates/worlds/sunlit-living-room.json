@@ -1,0 +1,153 @@
+{
+ "format": "aether-world",
+ "version": 1,
+ "world": {
+  "id": "world",
+  "name": "Sunlit Living Room",
+  "description": "A Scandinavian living room in late-afternoon sun: oak floor, linen curtains, a grey sofa, a walnut table and a leather lounge chair.",
+  "version": 1,
+  "seed": 1,
+  "entities": {
+   "room": {
+    "id": "room",
+    "name": "Sunlit Living Room",
+    "parent": null,
+    "template": false,
+    "visible": true,
+    "castShadow": false,
+    "receiveShadow": false,
+    "tags": [
+     "scenery",
+     "aha3d"
+    ],
+    "behaviors": [],
+    "state": {},
+    "shape": {
+     "kind": "model",
+     "url": "./templates/models/sunlit-living-room/room.glb"
+    },
+    "transform": {
+     "position": [
+      0.0,
+      -0.15,
+      0.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "physics": {
+     "body": "static",
+     "collider": "trimesh"
+    }
+   },
+   "outside": {
+    "id": "outside",
+    "name": "Outdoor view",
+    "parent": null,
+    "template": false,
+    "visible": true,
+    "castShadow": false,
+    "receiveShadow": false,
+    "tags": [
+     "scenery",
+     "aha3d",
+     "nocollide"
+    ],
+    "behaviors": [],
+    "state": {},
+    "shape": {
+     "kind": "model",
+     "url": "./templates/models/sunlit-living-room/outside.glb"
+    },
+    "transform": {
+     "position": [
+      0.7519,
+      -39.335,
+      2.525
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "environment": {
+   "ambientIntensity": 0,
+   "sunIntensity": 0,
+   "bloom": 0.25,
+   "exposure": 1,
+   "fog": null,
+   "ground": null,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "weather": "clear",
+   "sky": "day",
+   "lightBake": {
+    "quality": "off"
+   },
+   "look": {
+    "style": "anime",
+    "vignette": 0.1,
+    "satsuei": {
+     "diffusion": 0.12,
+     "godRays": 0,
+     "flare": 0,
+     "dust": 0,
+     "grain": 0.06,
+     "chroma": 0
+    }
+   }
+  },
+  "player": {
+   "mode": "firstPerson",
+   "spawn": [
+    0.7519,
+    0.05,
+    2.525
+   ],
+   "yaw": 0.0,
+   "moveSpeed": 2.4,
+   "jumpSpeed": 4
+  },
+  "opening": {
+   "position": [
+    0.7519,
+    0.665,
+    2.525
+   ],
+   "target": [
+    0.7519,
+    0.665,
+    -0.475
+   ],
+   "fov": 45.11
+  },
+  "startMode": "walkthrough",
+  "profile": "walkthrough",
+  "meshes": {},
+  "generators": {},
+  "scripts": {},
+  "rules": [],
+  "hud": [],
+  "state": {},
+  "tests": []
+ }
+}
