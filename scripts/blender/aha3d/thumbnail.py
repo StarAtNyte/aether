@@ -1,6 +1,6 @@
 """Render a room GLB from its photo camera (the baked textures as they are), 1280x720 PNG.
 
-blender -b --python thumbnail.py -- ROOM.glb OUT.png
+blender -b --python thumbnail.py -- ROOM.glb OUT.png [night]     night: the lamp-lit bake, for a room that opens in the evening
 """
 import os
 import sys
@@ -13,6 +13,20 @@ for f in (a[0], os.path.join(os.path.dirname(a[0]), 'outside.glb')):
     if os.path.exists(f):
         bpy.ops.import_scene.gltf(filepath=f)
 scene = bpy.context.scene
+evening = 'night' in a[2:]
+for mat in bpy.data.materials:  # show one bake: the importer would add the night's to the day's
+    if not mat.node_tree:
+        continue
+    nt = mat.node_tree
+    pictures = [n for n in nt.nodes if n.type == 'TEX_IMAGE' and n.image]
+    dark = [n for n in pictures if '_night' in n.image.name]
+    out = next((n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+    if not dark or not out:
+        continue
+    pick = dark[0] if evening else next(n for n in pictures if n not in dark)
+    glow = nt.nodes.new('ShaderNodeEmission')
+    nt.links.new(pick.outputs['Color'], glow.inputs['Color'])
+    nt.links.new(glow.outputs[0], out.inputs['Surface'])
 scene.camera = next(o for o in scene.objects if o.type == 'CAMERA')
 scene.render.engine = 'BLENDER_EEVEE'
 scene.render.resolution_x, scene.render.resolution_y = 1280, 720

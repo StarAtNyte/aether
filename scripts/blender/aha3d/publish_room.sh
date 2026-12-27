@@ -12,11 +12,12 @@ here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../.." && pwd)"
 BLENDER="${BLENDER:-$HOME/opt/blender-5.2.5-linux-x64/blender}"
 PY="${AHA3D_PYTHON:-$HOME/ssd/conda/envs/aha3d/bin/python}"
 
+hour="${ROOM_HOUR:-}"  # a room that opens in the evening: its hour (19 to 24)
 case "$id" in
   living)  slug=sunlit-living-room;  title='Sunlit Living Room';  desc='A Scandinavian living room in late-afternoon sun: oak floor, linen curtains, a grey sofa, a walnut table and a leather lounge chair.';;
   bedroom) slug=sage-hotel-bedroom;  title='Sage Hotel Bedroom';  desc='A boutique-hotel bedroom in soft morning light: sage walls, herringbone oak, a mustard velvet bed and a cane armchair.';;
   kitchen) slug=golden-hour-kitchen; title='Golden Hour Kitchen'; desc='A modern kitchen and dining room at golden hour: green cabinets, a marble island with stools and an oak table by the garden window.';;
-  library) slug=winter-library;      title='Winter Library';      desc='A home library on a winter evening: walnut bookshelves, a fire in the stone hearth, a Chesterfield sofa and a wingback chair.';;
+  library) hour=19.5; slug=winter-library;      title='Winter Library';      desc='A home library on a winter evening: walnut bookshelves, a fire in the stone hearth, a Chesterfield sofa and a wingback chair.';;
   *)       slug="$id-room"; meta="$(dirname "$promptf")/finish/meta.json"  # the builder names its room
            title="$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1]))['title'])" "$meta")"
            desc="$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1]))['description'])" "$meta")";;
@@ -31,14 +32,14 @@ cp "$glb" "$pub/models/$slug/room.glb"
 
 # thumbnails: the baked GLB from the photo camera
 png="$(dirname "$glb")/thumb.png"
-"$BLENDER" -b --python "$here/thumbnail.py" -- "$glb" "$png" > "$(dirname "$glb")/thumb.log" 2>&1
+"$BLENDER" -b --python "$here/thumbnail.py" -- "$glb" "$png" ${hour:+night} > "$(dirname "$glb")/thumb.log" 2>&1
 # then compress what the studio serves (Blender cannot read the compressed files back)
 ( cd "$repo" && npx tsx "$here/compress_glb.ts" "$pub/models/$slug"/*.glb )
 
-"$PY" - "$repo" "$slug" "$title" "$desc" "$prompt" "${glb%.*}.json" "$png" "$promptf" <<'EOF'
+"$PY" - "$repo" "$slug" "$title" "$desc" "$prompt" "${glb%.*}.json" "$png" "$promptf" "$hour" <<'EOF'
 import json, os, re, sys
 from PIL import Image
-repo, slug, title, desc, prompt, meta_path, png, prompt_file = sys.argv[1:]
+repo, slug, title, desc, prompt, meta_path, png, prompt_file, hour = sys.argv[1:]
 pub = f'{repo}/apps/studio/public/templates'
 meta = json.load(open(meta_path))
 cam = meta['camera']
@@ -74,7 +75,7 @@ world = {
     'entities': entities,
     'environment': {
         'ambientIntensity': 0, 'sunIntensity': 0, 'bloom': 0.25, 'exposure': 1, 'fog': None, 'ground': None,
-        'gravity': [0, -9.81, 0], 'weather': 'clear', 'sky': 'day', 'lightBake': {'quality': 'off'},
+        'gravity': [0, -9.81, 0], 'weather': 'clear', 'sky': 'day', **({'timeOfDay': float(hour)} if hour else {}), 'lightBake': {'quality': 'off'},
         # The textures carry the Cycles lighting: 'anime' is the renderer's baked-colour path (linear tone curve, neutral
         # grade, no auto exposure, no screen-space shading); the compositing extras are turned down to a trace.
         'look': {'style': 'anime', 'vignette': 0.1, 'satsuei': {'diffusion': 0.12, 'godRays': 0, 'flare': 0, 'dust': 0, 'grain': 0.06, 'chroma': 0}},
