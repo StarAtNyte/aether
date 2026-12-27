@@ -74,7 +74,7 @@ import { captureMime, captureNeedsResize, pixelsAreBlank, captureSize, MAX_VIEWS
 import { FrameStats } from './view/frame-stats';
 import { gradeFor, gradeWithPreset, NEUTRAL_GRADE } from './gpu/grade';
 import { animeEffects, autoTier, degrade, effectsKey, effectsOf, evScale, GRADE_PRESETS, isGradePresetId, presetFor, RENDER_TIERS, resolveEffects, type EffectOverrides, type GradePreset, type GradePresetId, type PostEffects, type RenderTier } from './gpu/finishing';
-import { setBakedHour } from './materials/baked-hours';
+import { bakedHour, setBakedLight } from './materials/baked-hours';
 import { CameraTour, composeKey, TITLE_PITCH_DOWN, TITLE_PITCH_UP, type TourKey, DRONE_TOUR_RADIUS, TOUR_SECONDS, droneTourKeys, roomTourKeys, tourKeys, tourSections } from './view/tour';
 import { AdaptiveResolution, MOTION_PROFILES, motionOptions, passFloorOf, type MotionProfile } from './view/adaptive-resolution';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
@@ -3530,6 +3530,7 @@ export class WorldRenderer {
     this.relightBaked();
     this.applyLook();
     this.fx.setLighting(this.env.sun, this.env.hemi);
+    setBakedLight(bakedHour(env), env.sky === 'overcast' || ['rain', 'snow'].includes(env.weather));
     this.rig.floorY = env.ground && this.env.skyState.showGround ? MIN_ORBIT_HEIGHT : Number.NEGATIVE_INFINITY;
     this.boundsDirty = true;
     this.needsDraw = true;
@@ -6567,7 +6568,6 @@ export class WorldRenderer {
    */
   private applyLook(): void {
     const sky = this.env.skyState;
-    setBakedHour(sky.hour);
     const anime = this.animeStyle;
     const id = this.gradeId ?? (anime ? 'anime' : presetFor({ elevation: sky.elevation, moon: sky.moon, sunGlowStrength: sky.sunGlowStrength, preset: sky.preset }));
     const base = GRADE_PRESETS[id];

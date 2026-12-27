@@ -1,16 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Texture } from 'three';
-import { nightAt, prepareBakedLight, type GltfParserLike } from '../src/materials/baked-hours';
+import { bakedHour, daylightAt, lampsAt, prepareBakedLight, type GltfParserLike } from '../src/materials/baked-hours';
 
 describe('rooms baked for day and night', () => {
-  it('shows the day at noon, the night at midnight, and blends between', () => {
-    expect(nightAt(12)).toBe(0);
-    expect(nightAt(17)).toBe(0);
-    expect(nightAt(0)).toBe(1);
-    expect(nightAt(23)).toBe(1);
-    expect(nightAt(19)).toBeGreaterThan(0.2);
-    expect(nightAt(19)).toBeLessThan(0.8);
-    expect(nightAt(6.2)).toBeGreaterThan(nightAt(7));
+  it('is the baked day at noon, lamps only at midnight, and warm in between', () => {
+    expect(daylightAt(12)).toEqual([1, 1, 1]);
+    expect(lampsAt(12)).toBe(0);
+    for (const h of [0, 3, 23]) expect([...daylightAt(h), lampsAt(h)]).toEqual([0, 0, 0, 1]);
+    const [r, , b] = daylightAt(18);
+    expect(r).toBeGreaterThan(b * 1.5);
+    const dusk = daylightAt(19.5);
+    expect(dusk[2]).toBeGreaterThan(dusk[0]);
+  });
+
+  it('follows the time slider through the whole day, whatever the sky preset allows outdoors', () => {
+    expect(bakedHour({ sky: 'day', timeOfDay: 22 })).toBe(22);
+    expect(bakedHour({ sky: 'day' })).toBe(12);
+    expect(lampsAt(bakedHour({ sky: 'night', timeOfDay: 12 }))).toBe(1);
+    expect(bakedHour({ sky: 'sunset' })).toBeGreaterThan(17.5);
+  });
+
+  it('changes smoothly over the whole day', () => {
+    for (let h = 0; h < 24; h += 0.1) {
+      const a = [...daylightAt(h), lampsAt(h)], b = [...daylightAt((h + 0.1) % 24), lampsAt((h + 0.1) % 24)];
+      a.forEach((v, k) => expect(Math.abs(v - b[k]!)).toBeLessThan(0.1));
+    }
   });
 
   it('replaces only unlit materials that carry a night bake, once per material', async () => {

@@ -259,9 +259,8 @@ for ob in sources:
         temp.append(m)
     jobs.append((cp, img, temp, size))
 
-# Smart UV project each copy on its own: a multi-object edit session packs every object's
-# islands into one shared 0-1 space, leaving small objects sub-pixel in their own texture.
-for cp, _, _, size in jobs:
+def unwrap(cp, size):
+    """Smart UV project one object; returns the share of its texture that is used."""
     bpy.ops.object.select_all(action='DESELECT')
     cp.select_set(True)
     bpy.context.view_layer.objects.active = cp
@@ -270,6 +269,37 @@ for cp, _, _, size in jobs:
     # a gap of a few texels, added rather than scaled: scaled gaps let fringe threads crowd out the rug
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), margin_method='ADD', island_margin=3 / size)
     bpy.ops.object.mode_set(mode='OBJECT')
+    me = cp.data
+    me.calc_loop_triangles()
+    uv = np.empty(len(me.loops) * 2, np.float32)
+    me.uv_layers['BakeUV'].data.foreach_get('uv', uv)
+    tri = np.empty(len(me.loop_triangles) * 3, np.int32)
+    me.loop_triangles.foreach_get('loops', tri)
+    a, b, c = uv.reshape(-1, 2)[tri.reshape(-1, 3)].transpose(1, 0, 2)
+    return float(np.abs((b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]).sum() / 2)
+
+
+def cut_lengths(mesh, step=1.0):
+    """Cut a mesh apart on a grid: a skirting board round a room unwraps to a ring that is mostly empty texture."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    for axis in range(3):
+        at = [v.co[axis] for v in bm.verts]
+        no = mathutils.Vector((axis == 0, axis == 1, axis == 2))
+        for k in range(1, int((max(at) - min(at)) / step) + 1):
+            r = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=no * (min(at) + k * step + 0.0137), plane_no=no, dist=1e-6)
+            bmesh.ops.split_edges(bm, edges=[e for e in r['geom_cut'] if isinstance(e, bmesh.types.BMEdge)])
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+# Smart UV project each copy on its own: a multi-object edit session packs every object's
+# islands into one shared 0-1 space, leaving small objects sub-pixel in their own texture.
+for cp, _, _, size in jobs:
+    used = unwrap(cp, size)
+    if used < 0.4 and len(cp.data.polygons) < 5000 and max(cp.dimensions) > 1.5:
+        cut_lengths(cp.data)
+        print(f'BAKE: cut {cp.name}, texture used {used:.0%} -> {unwrap(cp, size):.0%}', flush=True)
 print(f'BAKE: prepared {len(jobs)} copies in {time.time() - t0:.0f}s', flush=True)
 
 # hide sources from rendering so copies do not double-occlude; copies stand in for them
