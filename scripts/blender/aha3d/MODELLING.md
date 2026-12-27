@@ -95,3 +95,7 @@ Everything in a room must be possible in a real one. Run the checker and work th
   socket 300 above the floor), weight (cushions sag, throws hang straight down, books lean on something), glass with thickness
   and a refraction of about 1.5, mirrors that show the room, no pure black or pure white surfaces, one sun with parallel
   shadows, and lamps with a cable or a believable supply.
+
+Two textile and plant faults that passed a wide view and failed close up: knit, boucle or wool made from cell noise reads as
+pebbled skin (model the stitch, twill or yarn loop and let it follow the cloth's UVs); and leaves hung straight down read as a
+wilted plant (hold them out on arching stalks, tilted to the window, with the species' own leaf shape).
