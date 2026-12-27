@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One photoreal room from a text prompt, built in Blender by AHA-3D.
 #
-#   scripts/aha3d/room.sh <room-id> "<room description>"
+#   scripts/blender/aha3d/room.sh <room-id> "<room description>"
 #
 # Steps: Codex image tool -> photo; AHA-3D prep (Pi3X) -> geometry + appearance in Blender (Codex,
 # high effort) -> Cycles bake of the full lighting into per-object textures -> tessellated GLB ->
@@ -25,6 +25,17 @@ export PYTHONNOUSERSITE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 data="$AHA3D_ROOT/data/rooms"; run="$AHA3D_ROOT/runs/$id"; out="$run/web"
 mkdir -p "$data" "$run" "$out"
 log() { printf '[%s %s] %s\n' "$(date +%H:%M:%S)" "$id" "$*"; }
+gpu_free() { nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1; }
+trap 'log "FAILED at line $LINENO (see the logs in $run)"' ERR
+# one AHA-3D stage; when Codex reports its usage limit, wait and try again
+stage() {
+  until ( cd "$AHA3D_ROOT" && "$AHA3D" run --config "runs/$id/run.json" --stage "$1" ) > "$run/$1.log" 2>&1; do
+    grep -rqsE "usage limit|usageLimit" "$run/$1.log" "$run/$1" --include='*.jsonl' --include='*.log' || { log "$1 failed"; return 1; }
+    log "Codex usage limit reached during $1; trying again in 30 minutes"
+    sleep 1800
+    [ "$1" = appearance ] && mv "$run/appearance" "$run/.appearance_$(date +%s)"
+  done
+}
 
 # 1. photo
 photo="$data/$id.png"
@@ -38,6 +49,7 @@ fi
 # 2. Pi3X prep (GPU, shared lock)
 if [ ! -s "$data/$id/pi3x/cameras.json" ]; then
   log "prep (Pi3X)"
+  while [ "$(gpu_free)" -lt 8000 ]; do log "waiting: Pi3X needs 8000 MB of free GPU memory"; sleep 60; done
   rm -rf "$data/$id/pi3x"; mkdir -p "$data/$id"
   ( cd "$AHA3D_ROOT" && flock "$GPU_LOCK" "$AHA3D" prep --image "$photo" --out "$data/$id/pi3x" --runtime configs/runtime.local.json )
 fi
@@ -59,15 +71,16 @@ fi
 
 # 4. geometry (Codex app-server, no sandbox needed)
 geometry_done() {
-  [ -s "$run/geometry/geometry_result.json" ] || grep -q '"review_complete": true' "$run/geometry/geometry_partial.json" 2>/dev/null
+  [ -s "$run/finish/authored.blend" ] || [ -s "$run/geometry/geometry_result.json" ] || grep -q '"review_complete": true' "$run/geometry/geometry_partial.json" 2>/dev/null
 }
 if ! geometry_done; then
   log "geometry (Codex, effort $EFFORT, coverage $COVERAGE)"
-  ( cd "$AHA3D_ROOT" && "$AHA3D" run --config "runs/$id/run.json" --stage geometry ) > "$run/geometry.log" 2>&1
+  stage geometry
 fi
 
 # 5. appearance (Codex exec in its workspace-write sandbox: needs unprivileged user namespaces)
 scene=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['scene'])" "$run/appearance/materials_result.json" 2>/dev/null || true)
+[ -s "$run/finish/authored.blend" ] && scene="$run/finish/authored.blend"  # a scene authored outside AHA-3D (runs/<id>/finish)
 if [ -z "$scene" ] || [ ! -s "$scene" ]; then
   while [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" != 0 ]; do
     log "waiting: run 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0' so the appearance sandbox can start"
@@ -75,20 +88,36 @@ if [ -z "$scene" ] || [ ! -s "$scene" ]; then
   done
   [ -d "$run/appearance" ] && mv "$run/appearance" "$run/.appearance_$(date +%s)"
   log "appearance (Codex, effort $EFFORT)"
-  ( cd "$AHA3D_ROOT" && "$AHA3D" run --config "runs/$id/run.json" --stage appearance ) > "$run/appearance.log" 2>&1
+  stage appearance
   scene=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['scene'])" "$run/appearance/materials_result.json")
 fi
 
-# 6. Cycles bake (GPU, shared lock) and tessellation
-if [ ! -s "$out/scene_final.glb" ]; then
-  log "baking lighting in Cycles"
-  cp "$scene" "$out/source.blend"
-  flock "$GPU_LOCK" "$BLENDER" -b "$out/source.blend" --python "$here/bake_glb.py" -- "$out/scene_final.glb" \
-    "${BAKE_DENSITY:-300}" "${BAKE_SAMPLES:-512}" "${BAKE_BATCH:-200}" > "$out/bake.log" 2>&1
-fi
+# 6. Cycles bake and tessellation. A bake is mostly per-object setup on one CPU thread and holds ~2 GB of GPU memory, so
+#    it runs as several Blender processes, as many as the free GPU memory, RAM and BAKE_JOBS allow.
 if [ ! -s "$out/room.glb" ]; then
+  exec 8>"$GPU_LOCK.bake"; flock 8  # one room's bake at a time, using the whole GPU
+  while gpu=$(gpu_free); [ "$gpu" -lt 3000 ]; do
+    log "waiting: the bake needs 3000 MB of free GPU memory ($gpu MB free)"; sleep 60
+  done
+  ram=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
+  n=$(( (gpu - 500) / 2500 )); m=$(( (ram - 4000) / 2500 )); [ "$m" -lt "$n" ] && n=$m
+  [ "$n" -gt "${BAKE_JOBS:-6}" ] && n=${BAKE_JOBS:-6}; [ "$n" -lt 1 ] && n=1
+  g=$n; [ "$n" -lt 3 ] && n=$((n + 1))  # little GPU memory free: one more process on the CPU
+  log "baking lighting in Cycles ($g GPU and $((n - g)) CPU processes)"
+  cp "$scene" "$out/source.blend"; rm -f "$out"/part_*.glb
+  pids=()
+  for ((i = 0; i < n; i++)); do
+    [ "$i" -lt "$g" ] && dev=GPU || dev=CPU
+    BAKE_DEVICE=$dev BAKE_SHARD=$i/$n CUDA_VISIBLE_DEVICES=$([ $dev = GPU ] && echo 0) nice -n 5 "$BLENDER" -b -t 24 "$out/source.blend" --python-exit-code 1 --python "$here/bake_glb.py" -- "$out/part_$i.glb" \
+      "${BAKE_DENSITY:-600}" "${BAKE_SAMPLES:-256}" "${BAKE_BATCH:-200}" > "$out/bake_$i.log" 2>&1 &
+    pids+=($!)
+  done
+  for p in "${pids[@]}"; do wait "$p"; done
+  for ((i = 0; i < n; i++)); do [ -s "$out/part_$i.glb" ]; done
+  if grep -liE "out of (GPU )?memory" "$out"/bake_*.log; then log "the bake ran out of GPU memory; run room.sh again"; false; fi
+  flock -u 8
   log "tessellating"
-  "$BLENDER" -b --python "$here/tessellate_glb.py" -- "$out/scene_final.glb" "$out/room.glb" 0.6 > "$out/tess.log" 2>&1
+  "$BLENDER" -b --python-exit-code 1 --python "$here/tessellate_glb.py" -- "$out/part_*.glb" "$out/room.glb" 0.6 > "$out/tess.log" 2>&1
 fi
 
 # 7. into the studio, commit, push

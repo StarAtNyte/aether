@@ -4,17 +4,20 @@ blender -b SCENE.blend --python bake_glb.py -- OUT.glb [DENSITY_PX_PER_M] [SAMPL
 
 Every visible mesh is copied with modifiers applied and its original transform, given a new
 Smart-UV layer and its own texture, and baked (Cycles, GPU, many objects per bake call) with
-diffuse direct+indirect light and emission. Glossy and transmission are left out because they
-depend on the view. Textures are saved through the scene's colour management (exposure, white
+all of its light: diffuse, glossy, transmission and emission. Glossy and transmission depend on
+the view, so they are baked as seen from the scene camera (the photo's viewpoint): metal, mirrors
+and glass look right from there and keep that reflection when the visitor walks. Textures are saved through the scene's colour management (exposure, white
 balance, view transform), so the browser shows what a render shows. The copies get one material
 each and are exported with the scene camera. The source .blend is never saved.
 """
 import math
 import os
+import re
 import sys
 import tempfile
 import time
 
+import bmesh
 import bpy
 import numpy as np
 
@@ -39,11 +42,15 @@ for kind in ('OPTIX', 'CUDA'):
         break
     except TypeError:
         continue
-scene.cycles.device = 'GPU'
+scene.cycles.device = os.environ.get('BAKE_DEVICE', 'GPU')
 scene.cycles.samples = SAMPLES
+scene.cycles.use_denoising = False  # unused by baking, but it would hold GPU memory
 scene.render.bake.margin = 6
+scene.render.bake.margin_type = 'EXTEND'  # not the adjacent face: at a wall's edge that is its sunlit outside
 scene.render.bake.use_pass_direct = True
 scene.render.bake.use_pass_indirect = True
+if scene.camera:
+    scene.render.bake.view_from = 'ACTIVE_CAMERA'
 scene.render.image_settings.file_format = 'PNG'
 scene.render.image_settings.color_mode = 'RGB'
 scene.render.image_settings.color_depth = '8'
@@ -59,9 +66,47 @@ depsgraph = bpy.context.evaluated_depsgraph_get()
 out_col = bpy.data.collections.new('BakedExport')
 scene.collection.children.link(out_col)
 sources = [ob for ob in scene.objects if ob.type in GEOM and ob.visible_get() and not ob.hide_render]
-if os.environ.get('BAKE_LIMIT'):
-    sources = sources[:int(os.environ['BAKE_LIMIT'])]
-print(f'BAKE: {len(sources)} objects', flush=True)
+if os.environ.get('BAKE_ONLY'):  # testing: bake only objects whose name matches; the rest still light the scene
+    sources = [ob for ob in sources if re.search(os.environ['BAKE_ONLY'], ob.name)]
+shard, shards = (int(v) for v in os.environ.get('BAKE_SHARD', '0/1').split('/'))  # i/n: bake every n-th object
+sources = sorted(sources, key=lambda ob: ob.name)[shard::shards]
+print(f'BAKE: {len(sources)} objects (shard {shard}/{shards})', flush=True)
+
+def face_outward(mesh):
+    """Turn a closed mesh's inward faces outward: a render hides them, a bake records the dark inside."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    if not any(e.is_boundary for e in bm.edges):
+        before = [f.normal.copy() for f in bm.faces]
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        if any(f.normal.dot(n) < 0 for f, n in zip(bm.faces, before)):
+            bm.to_mesh(mesh)
+    bm.free()
+
+
+def clear_glass(mat):
+    """True for a window pane's material: nothing but transparency and a reflection."""
+    kinds = {n.type for n in (mat.node_tree.nodes if mat and mat.node_tree else ())}
+    if 'BSDF_TRANSPARENT' in kinds:
+        return not kinds & {'BSDF_PRINCIPLED', 'BSDF_DIFFUSE', 'BSDF_TRANSLUCENT', 'BSDF_GLASS', 'EMISSION'}
+    return kinds & {'BSDF_PRINCIPLED'} and all(
+        n.inputs['Alpha'].default_value < 0.2 and not n.inputs['Alpha'].is_linked for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+
+
+def fill_gaps(rgb):
+    """Give texels no face covered (islands smaller than a texel) their neighbours' colour, coarse to fine."""
+    w = (rgb.max(2, keepdims=True) > 0).astype(np.float32)
+    levels = [(rgb * w, w)]
+    while levels[-1][0].shape[0] > 1:
+        c, w = (v.reshape(v.shape[0] // 2, 2, v.shape[1] // 2, 2, -1).sum((1, 3)) for v in levels[-1])
+        levels.append((c, w))
+    c, w = levels.pop()
+    out = c / np.maximum(w, 1e-9)
+    for c, w in reversed(levels):
+        up = out.repeat(2, 0).repeat(2, 1)
+        out = np.where(w > 0, c / np.maximum(w, 1e-9), up)
+    return out
+
 
 # 1. copies, UVs, bake images and temporary materials
 jobs = []
@@ -69,12 +114,18 @@ for ob in sources:
     mesh = bpy.data.meshes.new_from_object(ob.evaluated_get(depsgraph), preserve_all_data_layers=True, depsgraph=depsgraph)
     if not mesh.polygons:
         continue
+    if mesh.materials and all(clear_glass(m) for m in mesh.materials):
+        print('BAKE: left out clear glass', ob.name, flush=True)  # what is behind it shows instead
+        continue
+    face_outward(mesh)
     cp = bpy.data.objects.new(ob.name + '_baked', mesh)
     cp.matrix_world = ob.matrix_world.copy()
     out_col.objects.link(cp)
     sx, sy, sz = ob.matrix_world.to_scale()
     area = sum(p.area for p in mesh.polygons) * abs(sx * sy * sz) ** (2 / 3)
-    size = int(min(2048, max(64, 2 ** round(math.log2(max(1.0, math.sqrt(area) * DENSITY))))))
+    # at least DENSITY, and room for every face of a small detailed object
+    want = max(math.sqrt(area) * DENSITY, math.sqrt(len(mesh.polygons) * 24), 128)
+    size = int(min(4096, 2 ** round(math.log2(want))))
     render_uv = next((u.name for u in mesh.uv_layers if u.active_render), None)
     uv = mesh.uv_layers.new(name='BakeUV')
     mesh.uv_layers.active = uv
@@ -117,42 +168,71 @@ for b in range(0, len(jobs), BATCH):
     for cp, *_ in batch:
         cp.select_set(True)
     bpy.context.view_layer.objects.active = batch[0][0]
-    bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'EMIT'}, use_clear=True)
+    bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'}, use_clear=True)
     print(f'BAKE: baked {min(b + BATCH, len(jobs))}/{len(jobs)} at {time.time() - t0:.0f}s', flush=True)
     if os.environ.get('BAKE_DEBUG'):
-        import numpy as np
         for cp, img, _, size in batch:
             a = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(a)
-            print("DBGMAX", cp.name, size, float(a.reshape(-1, 4)[:, :3].max()), round(float((a.reshape(-1, 4)[:, :3].max(1) > 0).mean()), 3), len(cp.data.polygons), flush=True)
+            print("DBGMAX", cp.name, size, 'nan', int(np.isnan(a).sum()), 'mean', a.reshape(-1, 4)[:, :3].mean(0).round(3).tolist(), round(float((a.reshape(-1, 4)[:, :3].max(1) > 0).mean()), 3), len(cp.data.polygons), flush=True)
 
-# 3. measure the scene's colour transform once (exposure, white balance, view) on a probe image,
-#    then apply it to every bake in numpy: save_render on many bake images wrote some as black.
-def srgb_decode(v):
-    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+# A bake that ran out of GPU memory leaves its images black without raising.
+black = 0
+for cp, img, _, size in jobs:
+    a = np.empty(size * size * 4, np.float32)
+    img.pixels.foreach_get(a)
+    black += not (a.reshape(-1, 4)[:, :3] > 0).any()
+print(f'BAKE: {black}/{len(jobs)} textures fully black', flush=True)
+if black > len(jobs) * 0.3:
+    raise SystemExit('BAKE: most textures are black (out of GPU memory?), nothing written')
 
-def srgb_encode(v):
-    v = np.clip(v, 0.0, 1.0)
-    return np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055)
-
-PROBE = 0.2
-probe = bpy.data.images.new('cm_probe', 3, 1, float_buffer=True)
-probe.pixels.foreach_set(np.array([PROBE, 0, 0, 1, 0, PROBE, 0, 1, 0, 0, PROBE, 1], np.float32))
+# 3. sample the scene's colour management (exposure, white balance, AgX / Filmic / Standard) into a 3D table
+#    once, then apply it to every bake in numpy: save_render on many bake images wrote some as black.
+N, LO, HI = 48, -12.0, 7.0  # table size and its range in stops; the first entry is pure black
+axis = np.concatenate([[0.0], 2.0 ** np.linspace(LO, HI, N - 1)]).astype(np.float32)
+grid = np.ones((N ** 3, 4), np.float32)
+grid[:, 0] = np.tile(axis, N * N)
+grid[:, 1] = np.tile(np.repeat(axis, N), N)
+grid[:, 2] = np.repeat(axis, N * N)
+probe = bpy.data.images.new('cm_probe', N * N, N, float_buffer=True)
+probe.pixels.foreach_set(grid.ravel())
 probe_path = os.path.join(TMP, 'probe.png')
-probe.save_render(probe_path, scene=scene)  # 8-bit: loads back as sRGB byte values
-got = bpy.data.images.load(probe_path)
-q = np.empty(12, np.float32); got.pixels.foreach_get(q)
-# loaded PNG pixels are sRGB-encoded display values; columns of M map linear R,G,B to display-linear
-M = srgb_decode(q.reshape(3, 4)[:, :3]).T / PROBE
-print('BAKE: colour transform', np.round(M, 3).tolist(), flush=True)
-if not np.isfinite(M).all() or M.max() <= 0:
-    M = np.eye(3) * 2 ** scene.view_settings.exposure
-bpy.data.images.remove(got); bpy.data.images.remove(probe)
+probe.save_render(probe_path, scene=scene)
+got = bpy.data.images.load(probe_path)  # 8-bit PNG: loads back as display values
+q = np.empty(N ** 3 * 4, np.float32)
+got.pixels.foreach_get(q)
+LUT = q.reshape(-1, 4)[:, :3].copy()
+bpy.data.images.remove(got)
+bpy.data.images.remove(probe)
+if LUT.max() < 0.5:
+    raise SystemExit('BAKE: could not read the colour transform')
 
+
+def to_display(rgb):
+    """Scene-linear RGB (n, 3) to display values, trilinear in the table."""
+    t = np.where(rgb < axis[1], np.clip(rgb, 0, None) / axis[1],
+                 1 + (np.log2(np.maximum(rgb, axis[1])) - LO) / (HI - LO) * (N - 2))
+    t = np.clip(t, 0, N - 1.0001)
+    i = t.astype(np.int64)
+    f = (t - i).astype(np.float32)
+    out = np.zeros_like(rgb)
+    for c in range(8):
+        d = np.array([c & 1, c >> 1 & 1, c >> 2 & 1])
+        w = np.prod(np.where(d, f, 1 - f), axis=1, keepdims=True)
+        j = i + d
+        out += w * LUT[j[:, 0] + N * j[:, 1] + N * N * j[:, 2]]
+    return out
+
+
+print('BAKE: colour transform', scene.view_settings.view_transform, '0.18 ->',
+      to_display(np.full((1, 3), 0.18, np.float32)).round(3).tolist(), flush=True)
+
+kept = []
 for k, (cp, img, temp, size) in enumerate(jobs):
     a = np.empty(size * size * 4, np.float32)
     img.pixels.foreach_get(a)
-    a = a.reshape(-1, 4)
-    a[:, :3] = srgb_encode(a[:, :3] @ M.T)
+    a = np.nan_to_num(a.reshape(-1, 4), nan=0.0, posinf=1.0, neginf=0.0)
+    kept.append(cp)
+    a[:, :3] = to_display(fill_gaps(a[:, :3].reshape(size, size, 3)).reshape(-1, 3))
     a[:, 3] = 1.0
     png = bpy.data.images.new(cp.name + '_tex', size, size)  # 8-bit image, values stored as sRGB
     png.pixels.foreach_set(a.ravel())
@@ -179,10 +259,68 @@ for k, (cp, img, temp, size) in enumerate(jobs):
     for u in [u for u in mesh.uv_layers if u.name != 'BakeUV']:
         mesh.uv_layers.remove(u)
 
+def backdrop():
+    """The scene's World as a sphere around the room, seen through the windows (inward faces, single-sided)."""
+    for ob in scene.objects:
+        ob.hide_render = True
+    data = bpy.data.cameras.new('pano')
+    data.type = 'PANO'
+    (data if hasattr(data, 'panorama_type') else data.cycles).panorama_type = 'EQUIRECTANGULAR'
+    pano = bpy.data.objects.new('pano', data)
+    pano.rotation_euler = (math.pi / 2, 0, 0)  # looks along +Y, up +Z
+    scene.collection.objects.link(pano)
+    shot = scene.camera
+    scene.camera = pano
+    r = scene.render
+    size = r.resolution_x, r.resolution_y, r.resolution_percentage
+    r.resolution_x, r.resolution_y, r.resolution_percentage = 4096, 2048, 100
+    r.use_border = False
+    r.film_transparent = False
+    scene.cycles.samples = 8
+    r.filepath = os.path.join(TMP, 'world.png')
+    bpy.ops.render.render(write_still=True)
+    scene.camera = shot
+    r.resolution_x, r.resolution_y, r.resolution_percentage = size  # the exported camera's field of view depends on it
+    centre = shot.matrix_world.translation if shot else (0, 0, 0)
+    cols, rows, radius = 64, 32, 40.0
+    verts, uvs, faces = [], [], []
+    for j in range(rows + 1):
+        for i in range(cols + 1):
+            lon, lat = (i / cols - 0.5) * 2 * math.pi, (j / rows - 0.5) * math.pi
+            verts.append((centre[0] + radius * math.cos(lat) * math.sin(lon), centre[1] + radius * math.cos(lat) * math.cos(lon),
+                          centre[2] + radius * math.sin(lat)))
+            uvs.append((i / cols, j / rows))
+    for j in range(rows):
+        for i in range(cols):
+            p = j * (cols + 1) + i
+            faces.append((p, p + 1, p + cols + 2, p + cols + 1))
+    mesh = bpy.data.meshes.new('WorldBackdrop')
+    mesh.from_pydata(verts, [], faces)
+    layer = mesh.uv_layers.new(name='BakeUV')
+    for loop in mesh.loops:
+        layer.data[loop.index].uv = uvs[loop.vertex_index]
+    mid = mesh.polygons[len(faces) // 2]
+    if mid.normal.dot(mid.center - (shot.matrix_world.translation if shot else mid.center * 0)) > 0:
+        mesh.flip_normals()
+    mat = bpy.data.materials.new('WorldBackdrop')
+    mat.use_nodes = True
+    mat.use_backface_culling = True
+    tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    tex.image = bpy.data.images.load(r.filepath)
+    tex.image.pack()
+    mat.node_tree.links.new(tex.outputs['Color'], mat.node_tree.nodes.get('Principled BSDF').inputs['Base Color'])
+    mesh.materials.append(mat)
+    ob = bpy.data.objects.new('WorldBackdrop', mesh)
+    out_col.objects.link(ob)
+    return ob
+
+
+if shard == 0 and scene.world:
+    kept.append(backdrop())
 bpy.ops.object.select_all(action='DESELECT')
-for cp, *_ in jobs:
+for cp in kept:
     cp.select_set(True)
-cam = scene.camera
+cam = scene.camera if shard == 0 else None
 if cam:
     cam.select_set(True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_cameras=True,

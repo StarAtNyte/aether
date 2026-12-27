@@ -1,16 +1,19 @@
 """Finish a baked room GLB for the web: split long edges, put the floor at y = 0, mark materials unlit.
 
-blender -b --python tessellate_glb.py -- IN.glb OUT.glb [MAX_EDGE_M]
+blender -b --python tessellate_glb.py -- IN.glb OUT.glb [MAX_EDGE_M]    (IN may be a glob: the parts of a sharded bake)
 
 - Long edges are split until none is longer than MAX_EDGE_M (default 0.6 m): software renderers mis-clip
   huge triangles that cross the camera plane, and the floor and ceiling are a few such triangles.
 - The room is centred on the origin with its floor's top at y = 0 (Aether's ground).
+- The outdoor view (WorldBackdrop) goes to its own outside.glb.
 - Every material gets KHR_materials_unlit: the lighting is baked into the textures and must not be lit again.
 - OUT.json next to OUT.glb holds the photo camera (position, target, vertical fov in degrees, yaw) and the
   room bounds, in glTF / three.js axes (y up).
 """
+import glob
 import json
 import math
+import os
 import struct
 import sys
 
@@ -23,9 +26,11 @@ src, dst = a[0], a[1]
 max_edge = float(a[2]) if len(a) > 2 else 0.6
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=src)
+for part in sorted(glob.glob(src)):
+    bpy.ops.import_scene.gltf(filepath=part)
 scene = bpy.context.scene
-meshes = [o for o in scene.objects if o.type == 'MESH']
+# the outdoor view (bake_glb.py) is neither split nor part of the room's bounds
+meshes = [o for o in bpy.context.view_layer.objects if o.type == 'MESH' and not o.name.startswith('WorldBackdrop')]
 
 # 1. split long edges
 for ob in meshes:
@@ -79,26 +84,37 @@ if cam:
 meta['triangles'] = sum(len(o.data.polygons) for o in meshes)
 meta['meshes'] = len(meshes)
 
-bpy.ops.object.select_all(action='SELECT')
-bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB', export_cameras=True, export_lights=False,
-                          export_image_format='JPEG', export_jpeg_quality=90)
+def export(objects, path):
+    """Write the objects as a GLB with KHR_materials_unlit on every material (patched into its JSON chunk)."""
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objects:
+        o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_cameras=True,
+                              export_lights=False, export_image_format='JPEG', export_jpeg_quality=90)
+    with open(path, 'rb') as f:
+        data = f.read()
+    jlen = struct.unpack_from('<I', data, 12)[0]
+    gltf = json.loads(data[20:20 + jlen])
+    for m in gltf.get('materials', []):
+        m.setdefault('extensions', {})['KHR_materials_unlit'] = {}
+    used = gltf.setdefault('extensionsUsed', [])
+    if 'KHR_materials_unlit' not in used:
+        used.append('KHR_materials_unlit')
+    js = json.dumps(gltf, separators=(',', ':')).encode()
+    js += b' ' * (-len(js) % 4)
+    rest = data[20 + jlen:]
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<4sII', b'glTF', 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<I4s', len(js), b'JSON') + js + rest)
 
-# 3. KHR_materials_unlit on every material (patch the GLB's JSON chunk)
-with open(dst, 'rb') as f:
-    data = f.read()
-jlen = struct.unpack_from('<I', data, 12)[0]
-gltf = json.loads(data[20:20 + jlen])
-for m in gltf.get('materials', []):
-    m.setdefault('extensions', {})['KHR_materials_unlit'] = {}
-used = gltf.setdefault('extensionsUsed', [])
-if 'KHR_materials_unlit' not in used:
-    used.append('KHR_materials_unlit')
-js = json.dumps(gltf, separators=(',', ':')).encode()
-js += b' ' * (-len(js) % 4)
-rest = data[20 + jlen:]
-out = struct.pack('<4sII', b'glTF', 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<I4s', len(js), b'JSON') + js + rest
-with open(dst, 'wb') as f:
-    f.write(out)
+
+export(meshes + ([cam] if cam else []), dst)
+outside = [o for o in bpy.context.view_layer.objects if o.name.startswith('WorldBackdrop')]
+if outside:
+    # its own file: the studio centres a model and stands it on its lowest point, so each needs its own bounds
+    export(outside, os.path.join(os.path.dirname(dst), 'outside.glb'))
+    ps = [p for ob in outside for p in world_corners(ob)]
+    a3 = [three(p) for p in ps]
+    meta['outside'] = {'min': [min(p[i] for p in a3) for i in range(3)], 'max': [max(p[i] for p in a3) for i in range(3)]}
 with open(dst.rsplit('.', 1)[0] + '.json', 'w') as f:
     json.dump(meta, f, indent=2)
 print('TESS', json.dumps(meta))

@@ -2,13 +2,16 @@
 
 blender -b --python thumbnail.py -- ROOM.glb OUT.png
 """
+import os
 import sys
 
 import bpy
 
 a = sys.argv[sys.argv.index('--') + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=a[0])
+for f in (a[0], os.path.join(os.path.dirname(a[0]), 'outside.glb')):
+    if os.path.exists(f):
+        bpy.ops.import_scene.gltf(filepath=f)
 scene = bpy.context.scene
 scene.camera = next(o for o in scene.objects if o.type == 'CAMERA')
 scene.render.engine = 'BLENDER_EEVEE'

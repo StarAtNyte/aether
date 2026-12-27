@@ -25,6 +25,7 @@ prompt="$(cat "$promptf" 2>/dev/null || echo "$title")"
 pub="$repo/apps/studio/public/templates"
 mkdir -p "$pub/models/$slug"
 cp "$glb" "$pub/models/$slug/room.glb"
+[ -s "$(dirname "$glb")/outside.glb" ] && cp "$(dirname "$glb")/outside.glb" "$pub/models/$slug/"
 
 # thumbnails: the baked GLB from the photo camera
 png="$(dirname "$glb")/thumb.png"
@@ -47,15 +48,20 @@ for path, width, budget in ((f'{pub}/{slug}@2x.webp', 1280, 110 * 1024), (f'{pub
 
 lo, hi = meta['bounds']['min'], meta['bounds']['max']
 inside = lambda v, i: max(lo[i] + 0.4, min(hi[i] - 0.4, v))
+# the studio centres a loaded model in x / z and stands it on its lowest point: put it back where it was
+place = lambda b: [round((b['min'][0] + b['max'][0]) / 2, 4), b['min'][1], round((b['min'][2] + b['max'][2]) / 2, 4)]
+def model(eid, name, file, bounds, **more):
+    return {'id': eid, 'name': name, 'parent': None, 'template': False, 'visible': True, 'castShadow': False, 'receiveShadow': False,
+            'tags': ['scenery', 'aha3d'], 'behaviors': [], 'state': {},
+            'shape': {'kind': 'model', 'url': f'./templates/models/{slug}/{file}'},
+            'transform': {'position': place(bounds), 'rotation': [0, 0, 0], 'scale': [1, 1, 1]}, **more}
+entities = {'room': model('room', title, 'room.glb', meta['bounds'], physics={'body': 'static', 'collider': 'trimesh'})}
+if 'outside' in meta:
+    entities['outside'] = model('outside', 'Outdoor view', 'outside.glb', meta['outside'])
+    entities['outside']['tags'].append('nocollide')
 world = {
     'id': 'world', 'name': title, 'description': desc, 'version': 1, 'seed': 1,
-    'entities': {'room': {
-        'id': 'room', 'name': title, 'parent': None, 'template': False, 'visible': True,
-        'castShadow': False, 'receiveShadow': False, 'tags': ['scenery', 'aha3d'], 'behaviors': [], 'state': {},
-        'shape': {'kind': 'model', 'url': f'./templates/models/{slug}/room.glb'},
-        'transform': {'position': [0, 0, 0], 'rotation': [0, 0, 0], 'scale': [1, 1, 1]},
-        'physics': {'body': 'static', 'collider': 'trimesh'},
-    }},
+    'entities': entities,
     'environment': {
         'ambientIntensity': 0, 'sunIntensity': 0, 'bloom': 0.25, 'exposure': 1, 'fog': None, 'ground': None,
         'gravity': [0, -9.81, 0], 'weather': 'clear', 'sky': 'day', 'lightBake': {'quality': 'off'},
