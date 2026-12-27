@@ -76,3 +76,22 @@ Judge the light on its own, by day and by night, from every shot, before calling
 Render at least 8 shots into `shots/`, by day and by night: the opening view, the two opposite corners, the wall behind the
 opening view, eye height in the middle of the room, and three or more details (textiles, plants, a tabletop, the lamp). List
 them in `shots.json` as `[{"name", "position", "target", "fov"}]` in Blender coordinates (metres, Z up; vertical fov in degrees).
+
+An area light shines only forward: one hung in mid-room to brighten a scene draws a hard line across the ceiling and walls at
+its own plane. Keep area lights in the plane of a window or inside a fitting. Keep the room a closed box (every wall, floor and
+ceiling casts shadows and blocks diffuse light), even behind the camera, and render the ceiling and its joints as a check.
+
+## Physically accurate
+
+Everything in a room must be possible in a real one. Run the checker and work through its list until what is left is meant:
+
+    blender -b SCENE.blend --python-exit-code 1 --python scripts/blender/aha3d/physical.py -- ["regex of allowed names"]
+
+- `HIDDEN LIGHT` and `OPEN SHELL`: always fix. Light comes from windows, lamps and flames, at the strength those have.
+- `FLOATING`: always fix. Things rest on, hang from or are fixed to something; a bulb has its socket.
+- `INTERSECTS`: fine for joinery (a tenon, a stem in soil, a cornice let into a wall). Everything else rests on, bends round
+  or is moved clear of its neighbour; soft things dent where something heavy sits on them.
+- The checker does not see these, so check them by eye: real sizes (seat 430-460 mm, table 720-760, door 2000-2100, worktop 900,
+  socket 300 above the floor), weight (cushions sag, throws hang straight down, books lean on something), glass with thickness
+  and a refraction of about 1.5, mirrors that show the room, no pure black or pure white surfaces, one sun with parallel
+  shadows, and lamps with a cable or a believable supply.
