@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# One photoreal room from a text prompt, built in Blender by AHA-3D.
+# One photoreal room from a text prompt, built in Blender by Claude Code and published to the studio.
 #
 #   scripts/blender/aha3d/room.sh <room-id> "<room description>"
 #
-# Steps: Codex image tool -> photo; AHA-3D prep (Pi3X) -> geometry + appearance in Blender (Codex,
-# high effort) -> Cycles bake of the full lighting into per-object textures -> tessellated GLB ->
-# scripts/aha3d/publish_room.sh (adds the room to the studio, commits, pushes; Vercel deploys).
+# Steps: photo (Codex's image tool, or your own picture saved as data/rooms/<room-id>.png in the AHA-3D checkout) ->
+# camera and 3D points (AHA-3D's Pi3X prep) -> author.sh: Claude builds the scene and refines it object by object until a
+# separate reviewer passes it -> Cycles bake of all light into per-object textures -> light GLB -> publish_room.sh
+# (adds the room to the studio, commits, pushes; Vercel deploys. NO_PUSH=1 only writes the files).
 #
-# Needs a local AHA-3D install (AHA3D_ROOT, default ~/Projects/Nitiz/aha-3d) with a working
-# configs/runtime.local.json, Blender 5.2 (BLENDER), a signed-in `codex`, an NVIDIA GPU.
+# Needs a local AHA-3D install (AHA3D_ROOT) with a working configs/runtime.local.json, Blender 5.2 (BLENDER), a signed-in
+# `claude`, an NVIDIA GPU, and `codex` only when it must make the photo. Model and rounds: see author.sh.
 # Resumable: each finished step leaves its output and is skipped on a re-run.
 set -euo pipefail
 id="$1"; desc="${2:-}"
@@ -18,8 +19,6 @@ BLENDER="${BLENDER:-$HOME/opt/blender-5.2.5-linux-x64/blender}"
 AHA3D="${AHA3D:-$HOME/ssd/conda/envs/aha3d/bin/aha3d}"
 PY="${AHA3D_PYTHON:-$HOME/ssd/conda/envs/aha3d/bin/python}"
 GPU_LOCK="${AHA3D_GPU_LOCK:-/tmp/aha3d-gpu.lock}"
-EFFORT="${AHA3D_EFFORT:-high}"
-COVERAGE="${AHA3D_COVERAGE:-all}"
 export PYTHONNOUSERSITE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 
 data="$AHA3D_ROOT/data/rooms"; run="$AHA3D_ROOT/runs/$id"; out="$run/web"
@@ -27,15 +26,6 @@ mkdir -p "$data" "$run" "$out"
 log() { printf '[%s %s] %s\n' "$(date +%H:%M:%S)" "$id" "$*"; }
 gpu_free() { nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1; }
 trap 'log "FAILED at line $LINENO (see the logs in $run)"' ERR
-# one AHA-3D stage; when Codex reports its usage limit, wait and try again
-stage() {
-  until ( cd "$AHA3D_ROOT" && "$AHA3D" run --config "runs/$id/run.json" --stage "$1" ) > "$run/$1.log" 2>&1; do
-    grep -rqsE "usage limit|usageLimit" "$run/$1.log" "$run/$1" --include='*.jsonl' --include='*.log' || { log "$1 failed"; return 1; }
-    log "Codex usage limit reached during $1; trying again in 30 minutes"
-    sleep 1800
-    [ "$1" = appearance ] && mv "$run/appearance" "$run/.appearance_$(date +%s)"
-  done
-}
 
 # 1. photo
 photo="$data/$id.png"
@@ -54,45 +44,15 @@ if [ ! -s "$data/$id/pi3x/cameras.json" ]; then
   ( cd "$AHA3D_ROOT" && flock "$GPU_LOCK" "$AHA3D" prep --image "$photo" --out "$data/$id/pi3x" --runtime configs/runtime.local.json )
 fi
 
-# 3. run.json from the GPT-Astra 6.3 preset
-if [ ! -s "$run/run.json" ]; then
-  "$PY" - "$AHA3D_ROOT" "$id" "$EFFORT" "$COVERAGE" <<'EOF'
-import json, sys
-root, rid, effort, coverage = sys.argv[1:]
-c = json.load(open(f'{root}/configs/run.gpt-6.3-astra.example.json'))
-p = f'data/rooms/{rid}/pi3x'
-c['name'] = rid; c['out'] = f'runs/{rid}'
-c['input'].update(cameras=f'{p}/cameras.json', pi3x=p, reference=f'{p}/reference_samples.npz')
-g = c['geometry']; g['object_coverage'] = coverage; g['coverage_mode'] = 'agent'
-for k in ('reasoning_effort',): g[k] = effort; g['shell_stage'][k] = effort; c['appearance'][k] = effort
-json.dump(c, open(f'{root}/runs/{rid}/run.json', 'w'), indent=2)
-EOF
+# 3. the scene: built, reviewed close up and refined by Claude Code. A room already in the studio is not refined again.
+scene="$run/finish/authored.blend"
+if [ ! -s "$out/room.glb" ]; then
+  log "building and refining the scene (${ROOM_MODEL:-opus}, effort ${ROOM_EFFORT:-high})"
+  bash "$here/author.sh" "$run" "$photo" "$data/$id/pi3x" > "$run/author.log" 2>&1
+  log "$(tail -n 1 "$run/author.log")"
 fi
 
-# 4. geometry (Codex app-server, no sandbox needed)
-geometry_done() {
-  [ -s "$run/finish/authored.blend" ] || [ -s "$run/geometry/geometry_result.json" ] || grep -q '"review_complete": true' "$run/geometry/geometry_partial.json" 2>/dev/null
-}
-if ! geometry_done; then
-  log "geometry (Codex, effort $EFFORT, coverage $COVERAGE)"
-  stage geometry
-fi
-
-# 5. appearance (Codex exec in its workspace-write sandbox: needs unprivileged user namespaces)
-scene=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['scene'])" "$run/appearance/materials_result.json" 2>/dev/null || true)
-[ -s "$run/finish/authored.blend" ] && scene="$run/finish/authored.blend"  # a scene authored outside AHA-3D (runs/<id>/finish)
-if [ -z "$scene" ] || [ ! -s "$scene" ]; then
-  while [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" != 0 ]; do
-    log "waiting: run 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0' so the appearance sandbox can start"
-    sleep 120
-  done
-  [ -d "$run/appearance" ] && mv "$run/appearance" "$run/.appearance_$(date +%s)"
-  log "appearance (Codex, effort $EFFORT)"
-  stage appearance
-  scene=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['scene'])" "$run/appearance/materials_result.json")
-fi
-
-# 6. Cycles bake and tessellation. A bake is mostly per-object setup on one CPU thread and holds ~2 GB of GPU memory, so
+# 4. Cycles bake and tessellation. A bake is mostly per-object setup on one CPU thread and holds ~2 GB of GPU memory, so
 #    it runs as several Blender processes, as many as the free GPU memory, RAM and BAKE_JOBS allow.
 if [ ! -s "$out/room.glb" ]; then
   exec 8>"$GPU_LOCK.bake"; flock 8  # one room's bake at a time, using the whole GPU
@@ -120,7 +80,7 @@ if [ ! -s "$out/room.glb" ]; then
   "$BLENDER" -b --python-exit-code 1 --python "$here/tessellate_glb.py" -- "$out/part_*.glb" "$out/room.glb" 0.6 > "$out/tess.log" 2>&1
 fi
 
-# 7. into the studio, commit, push
+# 5. into the studio, commit, push
 log "publishing"
 bash "$here/publish_room.sh" "$id" "$out/room.glb" "$photo" "$run/prompt.txt"
 log "done"

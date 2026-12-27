@@ -17,7 +17,9 @@ case "$id" in
   bedroom) slug=sage-hotel-bedroom;  title='Sage Hotel Bedroom';  desc='A boutique-hotel bedroom in soft morning light: sage walls, herringbone oak, a mustard velvet bed and a cane armchair.';;
   kitchen) slug=golden-hour-kitchen; title='Golden Hour Kitchen'; desc='A modern kitchen and dining room at golden hour: green cabinets, a marble island with stools and an oak table by the garden window.';;
   library) slug=winter-library;      title='Winter Library';      desc='A home library on a winter evening: walnut bookshelves, a fire in the stone hearth, a Chesterfield sofa and a wingback chair.';;
-  *)       slug="$id-room";            title="${id^} Room";         desc="A photoreal room built in Blender from a prompt.";;
+  *)       slug="$id-room"; meta="$(dirname "$promptf")/finish/meta.json"  # the builder names its room
+           title="$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1]))['title'])" "$meta")"
+           desc="$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1]))['description'])" "$meta")";;
 esac
 # one room at a time: the edits, commit, rebase and push are serialised across parallel runs
 exec 9>"${TMPDIR:-/tmp}/aether-publish.lock"; flock 9
@@ -30,6 +32,8 @@ cp "$glb" "$pub/models/$slug/room.glb"
 # thumbnails: the baked GLB from the photo camera
 png="$(dirname "$glb")/thumb.png"
 "$BLENDER" -b --python "$here/thumbnail.py" -- "$glb" "$png" > "$(dirname "$glb")/thumb.log" 2>&1
+# then compress what the studio serves (Blender cannot read the compressed files back)
+( cd "$repo" && npx tsx "$here/compress_glb.ts" "$pub/models/$slug"/*.glb )
 
 "$PY" - "$repo" "$slug" "$title" "$desc" "$prompt" "${glb%.*}.json" "$png" <<'EOF'
 import json, os, sys
@@ -58,7 +62,7 @@ def model(eid, name, file, bounds, **more):
 entities = {'room': model('room', title, 'room.glb', meta['bounds'], physics={'body': 'static', 'collider': 'trimesh'})}
 if 'outside' in meta:
     entities['outside'] = model('outside', 'Outdoor view', 'outside.glb', meta['outside'])
-    entities['outside']['tags'].append('nocollide')
+    entities['outside']['tags'] += ['nocollide', 'backdrop']
 entities['room']['tags'].append('interior')  # the walk page and the tour stay inside
 world = {
     'id': 'world', 'name': title, 'description': desc, 'version': 1, 'seed': 1,

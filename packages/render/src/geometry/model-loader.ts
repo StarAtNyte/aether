@@ -13,6 +13,7 @@ import type { TextureCompression } from '../gpu/texture-compression';
 import { errorMessage, log } from '../log';
 import { RefCache } from '../refcache';
 import { sharpenObject } from '../materials/anisotropy';
+import type { GltfParserLike } from '../materials/baked-hours';
 
 /** Loads a model URL into a scene graph. Injected so tests can fake it. */
 export interface ModelLoader {
@@ -63,7 +64,7 @@ export const CHARACTER_FILE = /\/c\/[^/]+\.glb$/;
 const libraryVariant = async (url: string): Promise<string | null> => (CHARACTER_FILE.test(url) ? null : textureVariantUrl(url, await loadTextureVariants()));
 
 interface GltfLike {
-  loadAsync(url: string, onProgress?: (e: { loaded: number; total: number; lengthComputable?: boolean }) => void): Promise<{ scene: Object3D; animations: Object3D['animations'] }>;
+  loadAsync(url: string, onProgress?: (e: { loaded: number; total: number; lengthComputable?: boolean }) => void): Promise<{ scene: Object3D; animations: Object3D['animations']; parser?: GltfParserLike }>;
   parseAsync(data: ArrayBuffer, path: string): Promise<{ scene: Object3D; animations: Object3D['animations'] }>;
   setKTX2Loader(loader: KTX2Loader): unknown;
 }
@@ -180,6 +181,7 @@ export function createGltfModelLoader(opts: GltfLoaderOptions = {}): ModelLoader
         }
       }
       const gltf = await (await base()).loadAsync(url, bytes);
+      if (gltf.parser?.json.materials?.some((m) => m.extensions?.['KHR_materials_unlit'])) await (await import('../materials/baked-hours')).prepareBakedLight(gltf.scene, gltf.parser);
       gltf.scene.animations = gltf.animations;
       sharpenObject(gltf.scene);
       return gltf.scene;

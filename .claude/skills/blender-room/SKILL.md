@@ -1,0 +1,32 @@
+---
+name: blender-room
+description: Build a photoreal, walkable 3D room (or hall, showroom, interior) in Blender from a text prompt or a photo and add it to the studio's Rooms gallery. Use when the user asks for a room, interior or exhibition space made with Blender, a realistic or photorealistic room, or to refine, re-light or re-bake an existing Blender room.
+---
+
+# A photoreal room in Blender
+
+The bar: photographic, never cartoonish, for every object seen alone from close by, not only in the wide view.
+
+## Make one
+
+    scripts/blender/aha3d/room.sh <room-id> "<description of the room>"
+
+It makes the photo, recovers the camera, has Claude build the scene, refines it object by object until a separate reviewer
+passes it, bakes the light, and publishes (commit and push; `NO_PUSH=1` only writes the files). It takes hours: run it in tmux or
+in the background and report from its log. It is resumable: run the same command again. To start from the user's own picture,
+save it as `data/rooms/<room-id>.png` in the AHA-3D checkout first.
+
+Settings: `ROOM_MODEL` (default `opus`, the newest Opus; pass any newer model's name), `ROOM_EFFORT`, `ROOM_ROUNDS`
+(most review rounds), `BAKE_DENSITY` (texels per metre), `BAKE_SAMPLES`, `BAKE_JOBS`.
+
+## Rules
+
+- [MODELLING.md](../../../scripts/blender/aha3d/MODELLING.md) is the guide for whoever models, including you. Follow it when you
+  change a scene by hand, and add to its "What gives a room away" list whatever a new room teaches.
+- Never skip the close-ups (`closeups.py`). Look at the sheets yourself before you call a room finished.
+- To refine a published room: work on a copy of `runs/<id>/finish/authored.blend`, then remove `runs/<id>/web/room.glb` and
+  run `room.sh` again. For a few objects only, bake just those (`BAKE_ONLY=<regex> BAKE_SHARD=0/1`, output
+  `web/part_fix.glb`): in `tessellate_glb.py` a later part replaces the same objects of an earlier one.
+- Before pushing, open the room in the studio and check: the opening view, Play (you stand on the floor and start inside),
+  turning all the way round, the Tour, the time of day, and the walk page (`play.html#t=<slug>&cook=0`).
+- After pushing, wait for the deploy and open the live page.

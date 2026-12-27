@@ -1621,9 +1621,16 @@ export class SceneSync {
   private buildModel(node: EntityNode, url: string, fitSize: number | undefined, token: number): Promise<void> {
     const models = this.opts.models;
     if (!models) return Promise.reject(new Error('model loading is not available'));
-    this.mountPlaceholder(node);
+    // A room modelled as one piece (`interior`) and the view outside its windows (`backdrop`) appear together, without
+    // placeholders: the backdrop alone would put the visitor outdoors while the room loads.
+    const tags = node.entity.tags;
+    if (!tags.includes('interior') && !tags.includes('backdrop')) this.mountPlaceholder(node);
     node.modelUrl = url;
-    return models.acquire(url).then((source) => {
+    const rooms: Promise<unknown>[] = [];
+    if (tags.includes('backdrop')) this.forEachNode((n) => {
+      if (n.entity.tags.includes('interior') && n.entity.shape.kind === 'model') rooms.push(models.acquire(n.entity.shape.url).catch(() => null));
+    });
+    return Promise.all([models.acquire(url), ...rooms]).then(([source]) => {
       if (!this.isCurrent(node, token)) return;
       this.clearPlaceholder(node);
       const model = instantiateModel(source, fitSize);

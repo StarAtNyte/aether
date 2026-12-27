@@ -290,6 +290,54 @@ for b in range(0, len(jobs), BATCH):
             a = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(a)
             print("DBGMAX", cp.name, size, 'nan', int(np.isnan(a).sum()), 'mean', a.reshape(-1, 4)[:, :3].mean(0).round(3).tolist(), round(float((a.reshape(-1, 4)[:, :3].max(1) > 0).mean()), 3), len(cp.data.polygons), flush=True)
 
+def night():
+    """Switch the scene to night: multiply every light, World and glow by its `night` property. False when none has one."""
+    found = False
+    for lamp in {o.data for o in scene.objects if o.type == 'LIGHT'}:
+        k = lamp.get('night', next((o['night'] for o in scene.objects if o.data is lamp and 'night' in o), None))
+        if k is not None:
+            lamp.energy *= k
+            found = True
+    owners = [(m, m.get('night', m.original.get('night') if m.original else None)) for m in bpy.data.materials]
+    if scene.world:
+        owners.append((scene.world, scene.world.get('night')))
+    for owner, k in owners:
+        if k is None or not owner.node_tree:
+            continue
+        found = True
+        nt = owner.node_tree
+        for n in list(nt.nodes):
+            sock = n.inputs.get('Emission Strength') if n.type == 'BSDF_PRINCIPLED' else n.inputs.get('Strength') if n.type in {'EMISSION', 'BACKGROUND'} else None
+            if sock is None:
+                continue
+            if sock.is_linked:
+                mul = nt.nodes.new('ShaderNodeMath')
+                mul.operation = 'MULTIPLY'
+                mul.inputs[1].default_value = k
+                nt.links.new(sock.links[0].from_socket, mul.inputs[0])
+                nt.links.new(mul.outputs[0], sock)
+            else:
+                sock.default_value *= k
+    return found
+
+
+def bake_nights():
+    """Bake every copy again with the night's light: {copy name: scene-linear (size, size, 3)}."""
+    out = {}
+    for b in range(0, len(jobs), BATCH):
+        bpy.ops.object.select_all(action='DESELECT')
+        for cp, *_ in jobs[b:b + BATCH]:
+            cp.select_set(True)
+        bpy.context.view_layer.objects.active = jobs[b][0]
+        bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'}, use_clear=True)
+        print(f'BAKE: night {min(b + BATCH, len(jobs))}/{len(jobs)} at {time.time() - t0:.0f}s', flush=True)
+    for cp, img, _, size in jobs:
+        a = np.empty(size * size * 4, np.float32)
+        img.pixels.foreach_get(a)
+        out[cp.name] = a.reshape(size, size, 4)[:, :, :3].astype(np.float16)
+    return out
+
+
 alphas = {cp.name: bake_glow(cp, img, temp, size) for cp, img, temp, size in jobs if all(glow_mix(m) for m in temp)}
 
 # A bake that ran out of GPU memory leaves its images black without raising.
@@ -343,47 +391,22 @@ def to_display(rgb):
 print('BAKE: colour transform', scene.view_settings.view_transform, '0.18 ->',
       to_display(np.full((1, 3), 0.18, np.float32)).round(3).tolist(), flush=True)
 
-kept = []
-for k, (cp, img, temp, size) in enumerate(jobs):
-    a = np.empty(size * size * 4, np.float32)
-    img.pixels.foreach_get(a)
-    a = np.nan_to_num(a.reshape(-1, 4), nan=0.0, posinf=1.0, neginf=0.0)
-    kept.append(cp)
-    clean = fill_gaps(a[:, :3].reshape(size, size, 3)).astype(np.float32)
-    if DENOISE > 0:  # keep a share of the raw bake: it holds the finest texture detail
-        clean = DENOISE * np.maximum(denoise(clean), 0) + (1 - DENOISE) * clean
-    a[:, :3] = to_display(clean.reshape(-1, 3))
-    a[:, 3] = alphas.get(cp.name, 1.0)
-    png = bpy.data.images.new(cp.name + '_tex', size, size, alpha=cp.name in alphas)  # 8-bit image, values stored as sRGB
-    png.pixels.foreach_set(a.ravel())
-    png.filepath_raw = os.path.join(TMP, f'{k:05d}.png')
-    png.file_format = 'PNG'
-    png.save()
-    png.pack()
-    bpy.data.images.remove(img)
-    final = bpy.data.materials.new(cp.name + '_mat')
-    final.use_nodes = True
-    nt = final.node_tree
-    bsdf = nt.nodes.get('Principled BSDF')
+def add_night(nt, image, uv=None):
+    """The night bake travels in the emissive slot of the glTF material (packages/render baked-hours.ts reads it)."""
     tex = nt.nodes.new('ShaderNodeTexImage')
-    tex.image = png
-    uvn = nt.nodes.new('ShaderNodeUVMap')
-    uvn.uv_map = 'BakeUV'
-    nt.links.new(uvn.outputs['UV'], tex.inputs['Vector'])
-    nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
-    if cp.name in alphas:
-        nt.links.new(tex.outputs['Alpha'], bsdf.inputs['Alpha'])
-    mesh = cp.data
-    mesh.materials.clear()
-    mesh.materials.append(final)
-    for m in temp:
-        bpy.data.materials.remove(m)
-    for u in [u for u in mesh.uv_layers if u.name != 'BakeUV']:
-        mesh.uv_layers.remove(u)
+    tex.image = image
+    if uv:
+        nt.links.new(uv, tex.inputs['Vector'])
+    bsdf = nt.nodes.get('Principled BSDF')
+    nt.links.new(tex.outputs['Color'], bsdf.inputs['Emission Color'])
+    bsdf.inputs['Emission Strength'].default_value = 1
 
-def backdrop():
-    """The scene's World as a sphere around the room, seen through the windows (inward faces, single-sided)."""
-    for ob in scene.objects:
+
+def backdrop(name):
+    """A picture of the scene's World as it is lit now, all round (equirectangular)."""
+    hidden = [ob for ob in scene.objects if not ob.hide_render]
+    samples = scene.cycles.samples
+    for ob in hidden:
         ob.hide_render = True
     data = bpy.data.cameras.new('pano')
     data.type = 'PANO'
@@ -399,10 +422,21 @@ def backdrop():
     r.use_border = False
     r.film_transparent = False
     scene.cycles.samples = 8
-    r.filepath = os.path.join(TMP, 'world.png')
+    r.filepath = os.path.join(TMP, name + '.png')
     bpy.ops.render.render(write_still=True)
     scene.camera = shot
     r.resolution_x, r.resolution_y, r.resolution_percentage = size  # the exported camera's field of view depends on it
+    scene.cycles.samples = samples
+    for ob in hidden:
+        ob.hide_render = False
+    im = bpy.data.images.load(r.filepath)
+    im.pack()
+    return im
+
+
+def backdrop_sphere(day, dark):
+    """The World as a sphere around the room, seen through the windows (inward faces, single-sided)."""
+    shot = scene.camera
     centre = shot.matrix_world.translation if shot else (0, 0, 0)
     cols, rows, radius = 64, 32, 40.0
     verts, uvs, faces = [], [], []
@@ -428,17 +462,74 @@ def backdrop():
     mat.use_nodes = True
     mat.use_backface_culling = True
     tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
-    tex.image = bpy.data.images.load(r.filepath)
-    tex.image.pack()
+    tex.image = day
     mat.node_tree.links.new(tex.outputs['Color'], mat.node_tree.nodes.get('Principled BSDF').inputs['Base Color'])
+    if dark:
+        add_night(mat.node_tree, dark)
     mesh.materials.append(mat)
     ob = bpy.data.objects.new('WorldBackdrop', mesh)
     out_col.objects.link(ob)
     return ob
 
 
-if shard == 0 and scene.world:
-    kept.append(backdrop())
+def to_texture(name, rgb, alpha=None):
+    """A packed 8-bit display-encoded texture from a scene-linear (size, size, 3) bake."""
+    size = rgb.shape[0]
+    clean = fill_gaps(np.nan_to_num(rgb.astype(np.float32), nan=0.0, posinf=1.0, neginf=0.0)).astype(np.float32)
+    if DENOISE > 0:  # keep a share of the raw bake: it holds the finest texture detail
+        clean = DENOISE * np.maximum(denoise(clean), 0) + (1 - DENOISE) * clean
+    a = np.ones((size * size, 4), np.float32)
+    a[:, :3] = to_display(clean.reshape(-1, 3))
+    if alpha is not None:
+        a[:, 3] = alpha
+    png = bpy.data.images.new(name, size, size, alpha=alpha is not None)
+    png.pixels.foreach_set(a.ravel())
+    png.filepath_raw = os.path.join(TMP, name.replace('/', '_') + '.png')
+    png.file_format = 'PNG'
+    png.save()
+    png.pack()
+    return png
+
+
+days = {}
+for cp, img, _, size in jobs:
+    a = np.empty(size * size * 4, np.float32)
+    img.pixels.foreach_get(a)
+    days[cp.name] = a.reshape(size, size, 4)[:, :, :3].astype(np.float16)
+scene_day = backdrop('world') if shard == 0 and scene.world else None
+night_found = night()
+nights = bake_nights() if night_found else {}
+
+kept = []
+for k, (cp, img, temp, size) in enumerate(jobs):
+    kept.append(cp)
+    png = to_texture(f'{k:05d}', days.pop(cp.name), alphas.get(cp.name))
+    dark = to_texture(f'{k:05d}_night', nights.pop(cp.name)) if cp.name in nights else None
+    bpy.data.images.remove(img)
+    final = bpy.data.materials.new(cp.name + '_mat')
+    final.use_nodes = True
+    nt = final.node_tree
+    bsdf = nt.nodes.get('Principled BSDF')
+    tex = nt.nodes.new('ShaderNodeTexImage')
+    tex.image = png
+    uvn = nt.nodes.new('ShaderNodeUVMap')
+    uvn.uv_map = 'BakeUV'
+    nt.links.new(uvn.outputs['UV'], tex.inputs['Vector'])
+    nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+    if cp.name in alphas:
+        nt.links.new(tex.outputs['Alpha'], bsdf.inputs['Alpha'])
+    if dark:
+        add_night(nt, dark, uvn.outputs['UV'])
+    mesh = cp.data
+    mesh.materials.clear()
+    mesh.materials.append(final)
+    for m in temp:
+        bpy.data.materials.remove(m)
+    for u in [u for u in mesh.uv_layers if u.name != 'BakeUV']:
+        mesh.uv_layers.remove(u)
+
+if scene_day:
+    kept.append(backdrop_sphere(scene_day, backdrop('world_night') if night_found else None))
 bpy.ops.object.select_all(action='DESELECT')
 for cp in kept:
     cp.select_set(True)
