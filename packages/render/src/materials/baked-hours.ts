@@ -16,7 +16,7 @@ export interface GltfParserLike {
 }
 
 /** Daylight's colour and strength, and the lamps' strength, shared by every baked room on the page. */
-const daylight = uniform(new Color(1, 1, 1));
+export const daylight = uniform(new Color(1, 1, 1));
 const lamps = uniform(0);
 
 /** Daylight through the windows at an hour, against the baked day: [hour, r, g, b] in linear light. */
@@ -68,6 +68,11 @@ export function setBakedLight(hour: number, cloudy = false): void {
     daylight.value.setRGB((r * 0.3 + grey * 0.7) * 0.58, (g * 0.3 + grey * 0.7) * 0.63, (b * 0.3 + grey * 0.7) * 0.7);
   } else daylight.value.setRGB(r, g, b);
   lamps.value = Math.max(lampsAt(hour), cloudy ? 0.35 : 0);
+}
+
+/** Light the baked rooms as an environment asks: its hour, sky and weather. */
+export function lightBakedRooms(env: { sky: string; weather: string; timeOfDay?: number | null | undefined }): void {
+  setBakedLight(bakedHour(env), env.sky === 'overcast' || env.weather === 'rain' || env.weather === 'snow');
 }
 
 /**

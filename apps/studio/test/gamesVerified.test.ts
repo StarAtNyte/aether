@@ -44,6 +44,10 @@ const OTHER_BOTS: Record<string, string> = {
   'himalayan-valley': 'scene: an orbit showcase with no goal',
   'lisbon-hills': 'city: a street-level hero view and a drone tour, no goal',
   'rug-exhibition-hall': 'guided virtual tour, no goal to win: walkthroughSpawn.test.ts walks it from the spawn on its real colliders, and guideTour.test.ts checks Ava\'s tour through every product',
+  'sunlit-living-room': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
+  'winter-library': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
+  'golden-hour-kitchen': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
+  'sage-hotel-bedroom': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
   'echoes-below': 'standalone game (no world): played through to the win screen in its own repo, games/echoes-below playtest-run and screenshots/playthrough-report.json',
   'kestrel-outpost': 'shooter: packages/agent/test/kestrel-outpost.test.ts fights all five waves to an ending with the weapon',
 };

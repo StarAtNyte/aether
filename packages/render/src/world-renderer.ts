@@ -74,7 +74,7 @@ import { captureMime, captureNeedsResize, pixelsAreBlank, captureSize, MAX_VIEWS
 import { FrameStats } from './view/frame-stats';
 import { gradeFor, gradeWithPreset, NEUTRAL_GRADE } from './gpu/grade';
 import { animeEffects, autoTier, degrade, effectsKey, effectsOf, evScale, GRADE_PRESETS, isGradePresetId, presetFor, RENDER_TIERS, resolveEffects, type EffectOverrides, type GradePreset, type GradePresetId, type PostEffects, type RenderTier } from './gpu/finishing';
-import { bakedHour, setBakedLight } from './materials/baked-hours';
+import { lightBakedRooms } from './materials/baked-hours';
 import { CameraTour, composeKey, TITLE_PITCH_DOWN, TITLE_PITCH_UP, type TourKey, DRONE_TOUR_RADIUS, TOUR_SECONDS, droneTourKeys, roomTourKeys, tourKeys, tourSections } from './view/tour';
 import { AdaptiveResolution, MOTION_PROFILES, motionOptions, passFloorOf, type MotionProfile } from './view/adaptive-resolution';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
@@ -3530,7 +3530,7 @@ export class WorldRenderer {
     this.relightBaked();
     this.applyLook();
     this.fx.setLighting(this.env.sun, this.env.hemi);
-    setBakedLight(bakedHour(env), env.sky === 'overcast' || ['rain', 'snow'].includes(env.weather));
+    lightBakedRooms(env);
     this.rig.floorY = env.ground && this.env.skyState.showGround ? MIN_ORBIT_HEIGHT : Number.NEGATIVE_INFINITY;
     this.boundsDirty = true;
     this.needsDraw = true;
@@ -4064,6 +4064,7 @@ export class WorldRenderer {
       }, LIVE_ENVIRONMENT_SETTLE_MS);
       this.env.apply(env, this.scene, true);
       this.applyLampScale();
+      lightBakedRooms(env);
       // The baked light follows the drag by re-weighting its parts: no bake, no program change.
       this.relightBaked(true);
       this.applyLook();
@@ -4074,6 +4075,7 @@ export class WorldRenderer {
     this.env.apply(env, this.scene);
     this.syncInteriorLight();
     this.applyLampScale();
+    lightBakedRooms(env);
     this.relightBaked();
     this.applyLook();
     this.needsDraw = true;

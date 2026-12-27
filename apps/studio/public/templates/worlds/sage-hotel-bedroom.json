@@ -142,6 +142,176 @@
    ],
    "fov": 53.13
   },
+  "views": [
+   {
+    "name": "Opening",
+    "position": [
+     0.3597,
+     1.1,
+     2.4227
+    ],
+    "target": [
+     0.3547,
+     0.818,
+     -2.5773
+    ],
+    "fov": 53.8
+   },
+   {
+    "name": "Corner door side",
+    "position": [
+     0.7797,
+     1.6,
+     3.6227
+    ],
+    "target": [
+     -0.3903,
+     0.7,
+     -2.1773
+    ],
+    "fov": 58
+   },
+   {
+    "name": "Corner window side",
+    "position": [
+     1.9097,
+     1.6,
+     -2.5273
+    ],
+    "target": [
+     -2.1403,
+     0.7,
+     2.2227
+    ],
+    "fov": 60
+   },
+   {
+    "name": "Behind opening",
+    "position": [
+     1.1097,
+     1.55,
+     -0.1773
+    ],
+    "target": [
+     -0.7903,
+     0.95,
+     3.6227
+    ],
+    "fov": 58
+   },
+   {
+    "name": "Middle to window",
+    "position": [
+     0.5597,
+     1.55,
+     1.1227
+    ],
+    "target": [
+     2.8097,
+     1.05,
+     -2.1773
+    ],
+    "fov": 56
+   },
+   {
+    "name": "Linen and throw",
+    "position": [
+     1.3597,
+     1.05,
+     0.4227
+    ],
+    "target": [
+     0.4597,
+     0.45,
+     -0.8773
+    ],
+    "fov": 42
+   },
+   {
+    "name": "Desk and plant",
+    "position": [
+     1.3097,
+     1.22,
+     -1.8773
+    ],
+    "target": [
+     1.3397,
+     0.98,
+     -3.5773
+    ],
+    "fov": 44
+   },
+   {
+    "name": "Bedside lamp",
+    "position": [
+     -0.5903,
+     1.22,
+     0.3727
+    ],
+    "target": [
+     -1.4903,
+     0.93,
+     -0.6973
+    ],
+    "fov": 42
+   },
+   {
+    "name": "Armchair",
+    "position": [
+     1.6097,
+     1.25,
+     -0.4773
+    ],
+    "target": [
+     2.6597,
+     0.6,
+     -1.5273
+    ],
+    "fov": 46
+   },
+   {
+    "name": "Chest",
+    "position": [
+     -0.1903,
+     1.25,
+     1.6727
+    ],
+    "target": [
+     -0.5903,
+     0.92,
+     3.5227
+    ],
+    "fov": 44
+   },
+   {
+    "name": "Pillows",
+    "position": [
+     0.5097,
+     1.22,
+     -0.3273
+    ],
+    "target": [
+     -0.9403,
+     0.8,
+     -1.5273
+    ],
+    "fov": 40
+   },
+   {
+    "name": "Second window",
+    "position": [
+     -0.2403,
+     1.55,
+     0.8227
+    ],
+    "target": [
+     2.1097,
+     1.05,
+     1.9227
+    ],
+    "fov": 58
+   }
+  ],
   "startMode": "walkthrough",
   "profile": "walkthrough",
   "meshes": {},

@@ -28,7 +28,7 @@ DENSITY = float(argv[1]) if len(argv) > 1 else 220.0
 SAMPLES = int(argv[2]) if len(argv) > 2 else 192
 BATCH = int(argv[3]) if len(argv) > 3 else 200
 MAX_TRIS = 60000  # per object
-DENOISE = float(os.environ.get('BAKE_DENOISE', '0.8'))
+DENOISE = float(os.environ.get('BAKE_DENOISE', '1'))
 GEOM = {'MESH', 'CURVE', 'SURFACE', 'META', 'FONT'}
 TMP = tempfile.mkdtemp(prefix='bakeglb_')
 t0 = time.time()
@@ -188,15 +188,17 @@ def fill_gaps(rgb):
 _dn = {}
 
 
-def denoise(rgb):
-    """Open Image Denoise on a scene-linear (h, w, 3) image, through a compositor-only scene."""
+def denoise(rgb, colour):
+    """Open Image Denoise on a scene-linear (h, w, 3) image, through a compositor-only scene. `colour`: the surface's own
+    colour without light, which tells weave and grain from noise."""
     h, w = rgb.shape[:2]
     if not _dn:
         sc = bpy.data.scenes.new('denoise')
         ng = bpy.data.node_groups.new('denoise', 'CompositorNodeTree')
         ng.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
-        src, dn, out = (ng.nodes.new(k) for k in ('CompositorNodeImage', 'CompositorNodeDenoise', 'NodeGroupOutput'))
+        src, guide, dn, out = (ng.nodes.new(k) for k in ('CompositorNodeImage', 'CompositorNodeImage', 'CompositorNodeDenoise', 'NodeGroupOutput'))
         ng.links.new(src.outputs[0], dn.inputs['Image'])
+        ng.links.new(guide.outputs[0], dn.inputs['Albedo'])
         ng.links.new(dn.outputs[0], out.inputs[0])
         sc.compositing_node_group = ng
         sc.render.engine = 'BLENDER_WORKBENCH'
@@ -205,11 +207,14 @@ def denoise(rgb):
         sc.render.image_settings.file_format = 'OPEN_EXR'
         sc.render.image_settings.color_depth = '32'
         sc.render.resolution_percentage = 100
-        _dn.update(scene=sc, src=src)
+        _dn.update(scene=sc, src=src, guide=guide)
     sc = _dn['scene']
-    im = bpy.data.images.new('dn_in', w, h, float_buffer=True)
-    im.pixels.foreach_set(np.concatenate([rgb, np.ones((h, w, 1), np.float32)], 2).astype(np.float32).ravel())
-    _dn['src'].image = im
+    ims = []
+    for node, a in (('src', rgb), ('guide', colour)):
+        im = bpy.data.images.new('dn_' + node, w, h, float_buffer=True)
+        im.pixels.foreach_set(np.concatenate([a, np.ones((h, w, 1), np.float32)], 2).astype(np.float32).ravel())
+        _dn[node].image = im
+        ims.append(im)
     sc.render.resolution_x, sc.render.resolution_y = w, h
     sc.render.filepath = os.path.join(TMP, 'dn.exr')
     bpy.ops.render.render(write_still=True, scene=sc.name)
@@ -217,7 +222,8 @@ def denoise(rgb):
     a = np.empty(w * h * 4, np.float32)
     got.pixels.foreach_get(a)
     bpy.data.images.remove(got)
-    bpy.data.images.remove(im)
+    for im in ims:
+        bpy.data.images.remove(im)
     return a.reshape(h, w, 4)[:, :, :3]
 
 
@@ -259,24 +265,59 @@ for ob in sources:
         temp.append(m)
     jobs.append((cp, img, temp, size))
 
-def unwrap(cp, size):
-    """Smart UV project one object; returns the share of its texture that is used."""
-    bpy.ops.object.select_all(action='DESELECT')
-    cp.select_set(True)
-    bpy.context.view_layer.objects.active = cp
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    # a gap of a few texels, added rather than scaled: scaled gaps let fringe threads crowd out the rug
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), margin_method='ADD', island_margin=3 / size)
-    bpy.ops.object.mode_set(mode='OBJECT')
-    me = cp.data
+def uv_areas(me):
+    """Per triangle: signed area in the bake UVs, and area on the mesh."""
     me.calc_loop_triangles()
     uv = np.empty(len(me.loops) * 2, np.float32)
     me.uv_layers['BakeUV'].data.foreach_get('uv', uv)
     tri = np.empty(len(me.loop_triangles) * 3, np.int32)
     me.loop_triangles.foreach_get('loops', tri)
+    real = np.empty(len(me.loop_triangles), np.float32)
+    me.loop_triangles.foreach_get('area', real)
     a, b, c = uv.reshape(-1, 2)[tri.reshape(-1, 3)].transpose(1, 0, 2)
-    return float(np.abs((b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]).sum() / 2)
+    return ((b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]) / 2, real
+
+
+def lay_flat(cp, size):
+    """Unwrap cloth as whole sheets, cut only at hard edges: a projection cuts every fold into strips a texel wide, which
+    speckle. False when the shape does not lie flat (closed or strongly curved)."""
+    me = cp.data
+    bpy.ops.mesh.select_all(action='DESELECT')
+    bpy.ops.mesh.select_mode(type='EDGE')
+    bpy.ops.mesh.edges_select_sharp(sharpness=math.radians(60))
+    bpy.ops.mesh.mark_seam(clear=False)
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.unwrap(method='ANGLE_BASED', fill_holes=False, margin_method='ADD', margin=3 / size)
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(rotate=True, margin_method='ADD', margin=3 / size)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    flat, real = uv_areas(me)
+    ok = real > 1e-12
+    if not ok.any():
+        return False
+    k = flat[ok] / real[ok]
+    mid = np.median(np.abs(k))
+    good = np.sign(np.median(k)) * k > mid * 0.4
+    return bool(mid > 0 and real[ok][good].sum() > 0.985 * real[ok].sum())
+
+
+def unwrap(cp, size):
+    """Unwrap one object; returns the share of its texture that is used, and whether it lies flat."""
+    bpy.ops.object.select_all(action='DESELECT')
+    cp.select_set(True)
+    bpy.context.view_layer.objects.active = cp
+    bpy.ops.object.mode_set(mode='EDIT')
+    flat = len(cp.data.polygons) > 200 and lay_flat(cp, size)
+    if not flat:
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        # a gap of a few texels, added rather than scaled: scaled gaps let fringe threads crowd out the rug
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66), margin_method='ADD', island_margin=3 / size)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    used = float(np.abs(uv_areas(cp.data)[0]).sum())
+    if len(cp.data.polygons) > 2000:
+        print(f'BAKE: {"laid flat" if flat else "projected"} {cp.name}, texture used {used:.0%}', flush=True)
+    return used, flat
 
 
 def cut_lengths(mesh, step=1.0):
@@ -295,11 +336,16 @@ def cut_lengths(mesh, step=1.0):
 
 # Smart UV project each copy on its own: a multi-object edit session packs every object's
 # islands into one shared 0-1 space, leaving small objects sub-pixel in their own texture.
-for cp, _, _, size in jobs:
-    used = unwrap(cp, size)
-    if used < 0.4 and len(cp.data.polygons) < 5000 and max(cp.dimensions) > 1.5:
+for k, (cp, img, temp, size) in enumerate(jobs):
+    used, flat = unwrap(cp, size)
+    if used < 0.4 and (flat or len(cp.data.polygons) < 5000) and max(cp.dimensions) > 1.5:
         cut_lengths(cp.data)
-        print(f'BAKE: cut {cp.name}, texture used {used:.0%} -> {unwrap(cp, size):.0%}', flush=True)
+        before, (used, _) = used, unwrap(cp, size)
+        print(f'BAKE: cut {cp.name}, texture used {before:.0%} -> {used:.0%}', flush=True)
+    area = sum(p.area for p in cp.data.polygons) * abs(math.prod(cp.matrix_world.to_scale())) ** (2 / 3)
+    if size < 2048 and size * math.sqrt(used / max(area, 1e-9)) < DENSITY * 0.6:  # folds and gaps left it blurred
+        img.scale(size * 2, size * 2)
+        jobs[k] = (cp, img, temp, size * 2)
 print(f'BAKE: prepared {len(jobs)} copies in {time.time() - t0:.0f}s', flush=True)
 
 # hide sources from rendering so copies do not double-occlude; copies stand in for them
@@ -351,20 +397,38 @@ def night():
     return found
 
 
-def bake_nights():
-    """Bake every copy again with the night's light: {copy name: scene-linear (size, size, 3)}."""
+def bake_all(what, step=BATCH, **kind):
+    """Bake every copy again, with the night's light or its bare colour: {copy name: scene-linear (size, size, 3)}."""
     out = {}
-    for b in range(0, len(jobs), BATCH):
+    for b in range(0, len(jobs), step):
         bpy.ops.object.select_all(action='DESELECT')
-        for cp, *_ in jobs[b:b + BATCH]:
+        for cp, *_ in jobs[b:b + step]:
             cp.select_set(True)
         bpy.context.view_layer.objects.active = jobs[b][0]
-        bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'}, use_clear=True)
-        print(f'BAKE: night {min(b + BATCH, len(jobs))}/{len(jobs)} at {time.time() - t0:.0f}s', flush=True)
+        bpy.ops.object.bake(use_clear=True, **kind)
+        print(f'BAKE: {what} {min(b + step, len(jobs))}/{len(jobs)} at {time.time() - t0:.0f}s', flush=True)
     for cp, img, _, size in jobs:
         a = np.empty(size * size * 4, np.float32)
         img.pixels.foreach_get(a)
         out[cp.name] = a.reshape(size, size, 4)[:, :, :3].astype(np.float16)
+    return out
+
+
+def bake_colours():
+    """The bare colour of every copy, in a scene that holds only the copies: Cycles loads the whole scene for each object."""
+    bare = bpy.data.scenes.new('colours')
+    bare.render.engine = 'CYCLES'
+    bare.cycles.device = 'CPU'
+    bare.cycles.samples = 16
+    bare.cycles.use_denoising = False
+    bare.render.bake.margin = scene.render.bake.margin
+    bare.render.bake.margin_type = scene.render.bake.margin_type
+    for cp, *_ in jobs:
+        bare.collection.objects.link(cp)
+    bpy.context.window.scene = bare
+    out = bake_all('colour', step=len(jobs), type='DIFFUSE', pass_filter={'COLOR'})
+    bpy.context.window.scene = scene
+    bpy.data.scenes.remove(bare)
     return out
 
 
@@ -502,12 +566,13 @@ def backdrop_sphere(day, dark):
     return ob
 
 
-def to_texture(name, rgb, alpha=None):
-    """A packed 8-bit display-encoded texture from a scene-linear (size, size, 3) bake."""
+def to_texture(name, rgb, colour, alpha=None):
+    """A packed 8-bit display-encoded texture from a scene-linear (size, size, 3) bake and the surface's bare colour."""
     size = rgb.shape[0]
-    clean = fill_gaps(np.nan_to_num(rgb.astype(np.float32), nan=0.0, posinf=1.0, neginf=0.0)).astype(np.float32)
-    if DENOISE > 0:  # keep a share of the raw bake: it holds the finest texture detail
-        clean = DENOISE * np.maximum(denoise(clean), 0) + (1 - DENOISE) * clean
+    whole = lambda a: fill_gaps(np.nan_to_num(a.astype(np.float32), nan=0.0, posinf=1.0, neginf=0.0)).astype(np.float32)
+    clean = whole(rgb)
+    if DENOISE > 0:  # below 1: keep a share of the raw bake
+        clean = DENOISE * np.maximum(denoise(clean, np.clip(whole(colour), 0, 1)), 0) + (1 - DENOISE) * clean
     a = np.ones((size * size, 4), np.float32)
     a[:, :3] = to_display(clean.reshape(-1, 3))
     if alpha is not None:
@@ -527,14 +592,15 @@ for cp, img, _, size in jobs:
     img.pixels.foreach_get(a)
     days[cp.name] = a.reshape(size, size, 4)[:, :, :3].astype(np.float16)
 scene_day = backdrop('world') if shard == 0 and scene.world else None
+colours = bake_colours()
 night_found = night()
-nights = bake_nights() if night_found else {}
+nights = bake_all('night', type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'}) if night_found else {}
 
 kept = []
 for k, (cp, img, temp, size) in enumerate(jobs):
     kept.append(cp)
-    png = to_texture(f'{k:05d}', days.pop(cp.name), alphas.get(cp.name))
-    dark = to_texture(f'{k:05d}_night', nights.pop(cp.name)) if cp.name in nights else None
+    png = to_texture(f'{k:05d}', days.pop(cp.name), colours[cp.name], alphas.get(cp.name))
+    dark = to_texture(f'{k:05d}_night', nights.pop(cp.name), colours[cp.name]) if cp.name in nights else None
     bpy.data.images.remove(img)
     final = bpy.data.materials.new(cp.name + '_mat')
     final.use_nodes = True
