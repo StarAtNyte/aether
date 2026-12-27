@@ -19,6 +19,7 @@ import time
 
 import bmesh
 import bpy
+import mathutils
 import numpy as np
 
 argv = sys.argv[sys.argv.index('--') + 1:]
@@ -26,6 +27,8 @@ OUT = argv[0]
 DENSITY = float(argv[1]) if len(argv) > 1 else 220.0
 SAMPLES = int(argv[2]) if len(argv) > 2 else 192
 BATCH = int(argv[3]) if len(argv) > 3 else 200
+MAX_TRIS = 60000  # per object
+DENOISE = float(os.environ.get('BAKE_DENOISE', '0.8'))
 GEOM = {'MESH', 'CURVE', 'SURFACE', 'META', 'FONT'}
 TMP = tempfile.mkdtemp(prefix='bakeglb_')
 t0 = time.time()
@@ -77,11 +80,85 @@ def face_outward(mesh):
     bm = bmesh.new()
     bm.from_mesh(mesh)
     if not any(e.is_boundary for e in bm.edges):
-        before = [f.normal.copy() for f in bm.faces]
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-        if any(f.normal.dot(n) < 0 for f, n in zip(bm.faces, before)):
+        inward, seen = [], set()
+        for first in bm.faces:
+            if first in seen:
+                continue
+            seen.add(first)
+            part, stack = [], [first]
+            while stack:
+                f = stack.pop()
+                part.append(f)
+                for g in {g for e in f.edges for g in e.link_faces} - seen:
+                    seen.add(g)
+                    stack.append(g)
+            # signed volume: negative when the part's faces point inward
+            o = first.verts[0].co.copy()
+            vol = 0.0
+            for f in part:
+                c = [v.co - o for v in f.verts]
+                vol += sum(c[0].dot(c[i].cross(c[i + 1])) for i in range(1, len(c) - 1))
+            if vol < 0:
+                inward += part
+        if inward:
+            bmesh.ops.reverse_faces(bm, faces=inward)
             bm.to_mesh(mesh)
     bm.free()
+
+
+def cap_triangles(mesh):
+    """Collapse a mesh denser than MAX_TRIS, before it is unwrapped: the bake then paints the lighter surface."""
+    tris = sum(len(p.vertices) - 2 for p in mesh.polygons)
+    if tris <= MAX_TRIS:
+        return mesh
+    ob = bpy.data.objects.new('cap', mesh)
+    out_col.objects.link(ob)
+    ob.modifiers.new('cap', 'DECIMATE').ratio = MAX_TRIS / tris
+    dg = bpy.context.evaluated_depsgraph_get()
+    light = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    bpy.data.objects.remove(ob)
+    print('BAKE: capped', mesh.name, tris, '->', sum(len(p.vertices) - 2 for p in light.polygons), flush=True)
+    return light
+
+
+def glow_mix(mat):
+    """A flame-like material's (mix node, emission socket, index of the glow): glow mixed with transparency."""
+    out = mat and mat.node_tree and next((n for n in mat.node_tree.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output), None)
+    mix = out and out.inputs['Surface'].is_linked and out.inputs['Surface'].links[0].from_node
+    if mix and mix.type == 'MIX_SHADER':
+        ends = [i.links[0].from_socket if i.is_linked else None for i in mix.inputs[1:3]]
+        kinds = [e and e.node.type for e in ends]
+        if set(kinds) == {'EMISSION', 'BSDF_TRANSPARENT'}:
+            k = kinds.index('EMISSION')
+            return out, mix, ends[k], k
+
+
+def bake_glow(cp, img, mats, size):
+    """Bake a flame's own colour into img, and return how opaque it is per texel."""
+    bpy.ops.object.select_all(action='DESELECT')
+    cp.select_set(True)
+    bpy.context.view_layer.objects.active = cp
+    found = [(m, *glow_mix(m)) for m in mats]
+    for m, out, mix, glow, k in found:
+        m.node_tree.links.new(glow, out.inputs['Surface'])
+    bpy.ops.object.bake(type='EMIT', use_clear=True)
+    colour = np.empty(size * size * 4, np.float32)
+    img.pixels.foreach_get(colour)
+    for m, out, mix, glow, k in found:
+        nt = m.node_tree
+        em = nt.nodes.new('ShaderNodeEmission')
+        fac = mix.inputs[0]
+        if fac.is_linked:
+            nt.links.new(fac.links[0].from_socket, em.inputs['Color'])
+        else:
+            em.inputs['Color'].default_value = (fac.default_value,) * 3 + (1,)
+        nt.links.new(em.outputs[0], out.inputs['Surface'])
+    bpy.ops.object.bake(type='EMIT', use_clear=True)
+    a = np.empty(size * size * 4, np.float32)
+    img.pixels.foreach_get(a)
+    img.pixels.foreach_set(colour)
+    a = a.reshape(-1, 4)[:, 0].clip(0, 1)
+    return a if found[0][4] == 1 else 1 - a
 
 
 def clear_glass(mat):
@@ -108,6 +185,42 @@ def fill_gaps(rgb):
     return out
 
 
+_dn = {}
+
+
+def denoise(rgb):
+    """Open Image Denoise on a scene-linear (h, w, 3) image, through a compositor-only scene."""
+    h, w = rgb.shape[:2]
+    if not _dn:
+        sc = bpy.data.scenes.new('denoise')
+        ng = bpy.data.node_groups.new('denoise', 'CompositorNodeTree')
+        ng.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
+        src, dn, out = (ng.nodes.new(k) for k in ('CompositorNodeImage', 'CompositorNodeDenoise', 'NodeGroupOutput'))
+        ng.links.new(src.outputs[0], dn.inputs['Image'])
+        ng.links.new(dn.outputs[0], out.inputs[0])
+        sc.compositing_node_group = ng
+        sc.render.engine = 'BLENDER_WORKBENCH'
+        sc.camera = bpy.data.objects.new('denoise', bpy.data.cameras.new('denoise'))
+        sc.collection.objects.link(sc.camera)
+        sc.render.image_settings.file_format = 'OPEN_EXR'
+        sc.render.image_settings.color_depth = '32'
+        sc.render.resolution_percentage = 100
+        _dn.update(scene=sc, src=src)
+    sc = _dn['scene']
+    im = bpy.data.images.new('dn_in', w, h, float_buffer=True)
+    im.pixels.foreach_set(np.concatenate([rgb, np.ones((h, w, 1), np.float32)], 2).astype(np.float32).ravel())
+    _dn['src'].image = im
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    sc.render.filepath = os.path.join(TMP, 'dn.exr')
+    bpy.ops.render.render(write_still=True, scene=sc.name)
+    got = bpy.data.images.load(sc.render.filepath)
+    a = np.empty(w * h * 4, np.float32)
+    got.pixels.foreach_get(a)
+    bpy.data.images.remove(got)
+    bpy.data.images.remove(im)
+    return a.reshape(h, w, 4)[:, :, :3]
+
+
 # 1. copies, UVs, bake images and temporary materials
 jobs = []
 for ob in sources:
@@ -117,6 +230,7 @@ for ob in sources:
     if mesh.materials and all(clear_glass(m) for m in mesh.materials):
         print('BAKE: left out clear glass', ob.name, flush=True)  # what is behind it shows instead
         continue
+    mesh = cap_triangles(mesh)
     face_outward(mesh)
     cp = bpy.data.objects.new(ob.name + '_baked', mesh)
     cp.matrix_world = ob.matrix_world.copy()
@@ -147,13 +261,14 @@ for ob in sources:
 
 # Smart UV project each copy on its own: a multi-object edit session packs every object's
 # islands into one shared 0-1 space, leaving small objects sub-pixel in their own texture.
-for cp, *_ in jobs:
+for cp, _, _, size in jobs:
     bpy.ops.object.select_all(action='DESELECT')
     cp.select_set(True)
     bpy.context.view_layer.objects.active = cp
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.01)
+    # a gap of a few texels, added rather than scaled: scaled gaps let fringe threads crowd out the rug
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), margin_method='ADD', island_margin=3 / size)
     bpy.ops.object.mode_set(mode='OBJECT')
 print(f'BAKE: prepared {len(jobs)} copies in {time.time() - t0:.0f}s', flush=True)
 
@@ -174,6 +289,8 @@ for b in range(0, len(jobs), BATCH):
         for cp, img, _, size in batch:
             a = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(a)
             print("DBGMAX", cp.name, size, 'nan', int(np.isnan(a).sum()), 'mean', a.reshape(-1, 4)[:, :3].mean(0).round(3).tolist(), round(float((a.reshape(-1, 4)[:, :3].max(1) > 0).mean()), 3), len(cp.data.polygons), flush=True)
+
+alphas = {cp.name: bake_glow(cp, img, temp, size) for cp, img, temp, size in jobs if all(glow_mix(m) for m in temp)}
 
 # A bake that ran out of GPU memory leaves its images black without raising.
 black = 0
@@ -232,9 +349,12 @@ for k, (cp, img, temp, size) in enumerate(jobs):
     img.pixels.foreach_get(a)
     a = np.nan_to_num(a.reshape(-1, 4), nan=0.0, posinf=1.0, neginf=0.0)
     kept.append(cp)
-    a[:, :3] = to_display(fill_gaps(a[:, :3].reshape(size, size, 3)).reshape(-1, 3))
-    a[:, 3] = 1.0
-    png = bpy.data.images.new(cp.name + '_tex', size, size)  # 8-bit image, values stored as sRGB
+    clean = fill_gaps(a[:, :3].reshape(size, size, 3)).astype(np.float32)
+    if DENOISE > 0:  # keep a share of the raw bake: it holds the finest texture detail
+        clean = DENOISE * np.maximum(denoise(clean), 0) + (1 - DENOISE) * clean
+    a[:, :3] = to_display(clean.reshape(-1, 3))
+    a[:, 3] = alphas.get(cp.name, 1.0)
+    png = bpy.data.images.new(cp.name + '_tex', size, size, alpha=cp.name in alphas)  # 8-bit image, values stored as sRGB
     png.pixels.foreach_set(a.ravel())
     png.filepath_raw = os.path.join(TMP, f'{k:05d}.png')
     png.file_format = 'PNG'
@@ -251,6 +371,8 @@ for k, (cp, img, temp, size) in enumerate(jobs):
     uvn.uv_map = 'BakeUV'
     nt.links.new(uvn.outputs['UV'], tex.inputs['Vector'])
     nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+    if cp.name in alphas:
+        nt.links.new(tex.outputs['Alpha'], bsdf.inputs['Alpha'])
     mesh = cp.data
     mesh.materials.clear()
     mesh.materials.append(final)
@@ -322,8 +444,15 @@ for cp in kept:
     cp.select_set(True)
 cam = scene.camera if shard == 0 else None
 if cam:
+    # glTF has no lens shift: tilt the exported camera to the shifted picture's centre instead
+    d = cam.data
+    if d.shift_x or d.shift_y:
+        k = d.sensor_width / d.lens
+        cam.animation_data_clear()
+        cam.matrix_world = cam.matrix_world @ mathutils.Euler((math.atan(d.shift_y * k), -math.atan(d.shift_x * k), 0)).to_matrix().to_4x4()
+        d.shift_x = d.shift_y = 0
     cam.select_set(True)
-bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_cameras=True,
+bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, use_active_scene=True, export_cameras=True,
                           export_lights=False, export_apply=True, export_image_format='JPEG',
                           export_jpeg_quality=85)
 print(f'BAKE: wrote {OUT} camera {cam.name if cam else None} in {time.time() - t0:.0f}s', flush=True)

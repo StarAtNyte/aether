@@ -100,7 +100,7 @@ if [ ! -s "$out/room.glb" ]; then
     log "waiting: the bake needs 3000 MB of free GPU memory ($gpu MB free)"; sleep 60
   done
   ram=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
-  n=$(( (gpu - 500) / 2500 )); m=$(( (ram - 4000) / 2500 )); [ "$m" -lt "$n" ] && n=$m
+  n=$(( (gpu - 500) / 2500 )); m=$(( (ram - 4000) / 6000 )); [ "$m" -lt "$n" ] && n=$m
   [ "$n" -gt "${BAKE_JOBS:-6}" ] && n=${BAKE_JOBS:-6}; [ "$n" -lt 1 ] && n=1
   g=$n; [ "$n" -lt 3 ] && n=$((n + 1))  # little GPU memory free: one more process on the CPU
   log "baking lighting in Cycles ($g GPU and $((n - g)) CPU processes)"

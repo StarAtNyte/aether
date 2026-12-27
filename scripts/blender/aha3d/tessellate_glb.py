@@ -27,15 +27,24 @@ max_edge = float(a[2]) if len(a) > 2 else 0.6
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 for part in sorted(glob.glob(src)):
+    before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=part)
+    for ob in set(bpy.data.objects) - before:  # an object baked again in a later part replaces the earlier one
+        base, _, n = ob.name.rpartition('.')
+        old = bpy.data.objects.get(base) if n.isdigit() and len(n) == 3 else None
+        if old in before:
+            bpy.data.objects.remove(old)
+            ob.name = base
 scene = bpy.context.scene
+bpy.context.view_layer.update()
 # the outdoor view (bake_glb.py) is neither split nor part of the room's bounds
-meshes = [o for o in bpy.context.view_layer.objects if o.type == 'MESH' and not o.name.startswith('WorldBackdrop')]
+meshes = [o for o in scene.objects if o.type == 'MESH' and not o.name.startswith('WorldBackdrop')]
 
 # 1. split long edges
 for ob in meshes:
     bm = bmesh.new()
     bm.from_mesh(ob.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-6)  # the parts' glTF split vertices along every UV seam
     mw = ob.matrix_world
     for _ in range(8):
         long = [e for e in bm.edges if (mw @ e.verts[0].co - mw @ e.verts[1].co).length > max_edge]
@@ -45,6 +54,9 @@ for ob in meshes:
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
     bm.to_mesh(ob.data)
     bm.free()
+    while ob.data.color_attributes:
+        ob.data.color_attributes.remove(ob.data.color_attributes[0])
+    ob['spread'] = max(ob.dimensions) / len(ob.data.polygons)
 
 # 2. centre, floor at z = 0 (Blender z up)
 def world_corners(ob):
@@ -89,14 +101,17 @@ def export(objects, path):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objects:
         o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_cameras=True,
-                              export_lights=False, export_image_format='JPEG', export_jpeg_quality=90)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, use_active_scene=True, export_cameras=True,
+                              export_lights=False, export_normals=False, export_image_format='JPEG', export_jpeg_quality=90)
     with open(path, 'rb') as f:
         data = f.read()
     jlen = struct.unpack_from('<I', data, 12)[0]
     gltf = json.loads(data[20:20 + jlen])
     for m in gltf.get('materials', []):
         m.setdefault('extensions', {})['KHR_materials_unlit'] = {}
+    # large plain surfaces first: the studio takes colliders in this order, up to a triangle limit
+    spread = {o.name: o.get('spread', 0) for o in objects}
+    gltf['scenes'][0]['nodes'].sort(key=lambda i: -spread.get(gltf['nodes'][i].get('name'), 0))
     used = gltf.setdefault('extensionsUsed', [])
     if 'KHR_materials_unlit' not in used:
         used.append('KHR_materials_unlit')
@@ -108,7 +123,7 @@ def export(objects, path):
 
 
 export(meshes + ([cam] if cam else []), dst)
-outside = [o for o in bpy.context.view_layer.objects if o.name.startswith('WorldBackdrop')]
+outside = [o for o in scene.objects if o.name.startswith('WorldBackdrop')]
 if outside:
     # its own file: the studio centres a model and stands it on its lowest point, so each needs its own bounds
     export(outside, os.path.join(os.path.dirname(dst), 'outside.glb'))
