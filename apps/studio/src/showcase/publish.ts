@@ -57,6 +57,7 @@ export const TEMPLATE_PUBLISH: Readonly<Record<string, TemplatePublish>> = Objec
   'skyline-penthouse': WALK,
   'dusk-lake-house': WALK,
   // Photoreal rooms (scripts/blender/aha3d/publish_room.sh)
+  'winter-library': WALK,
   'sunlit-living-room': WALK,
   // Saved gallery worlds
   'lakeside-camp': SHOW,
