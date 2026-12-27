@@ -60,7 +60,8 @@
     "tags": [
      "scenery",
      "aha3d",
-     "nocollide"
+     "nocollide",
+     "backdrop"
     ],
     "behaviors": [],
     "state": {},
