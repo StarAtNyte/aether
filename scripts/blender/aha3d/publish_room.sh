@@ -35,10 +35,10 @@ png="$(dirname "$glb")/thumb.png"
 # then compress what the studio serves (Blender cannot read the compressed files back)
 ( cd "$repo" && npx tsx "$here/compress_glb.ts" "$pub/models/$slug"/*.glb )
 
-"$PY" - "$repo" "$slug" "$title" "$desc" "$prompt" "${glb%.*}.json" "$png" <<'EOF'
+"$PY" - "$repo" "$slug" "$title" "$desc" "$prompt" "${glb%.*}.json" "$png" "$promptf" <<'EOF'
 import json, os, sys
 from PIL import Image
-repo, slug, title, desc, prompt, meta_path, png = sys.argv[1:]
+repo, slug, title, desc, prompt, meta_path, png, prompt_file = sys.argv[1:]
 pub = f'{repo}/apps/studio/public/templates'
 meta = json.load(open(meta_path))
 cam = meta['camera']
@@ -50,6 +50,11 @@ for path, width, budget in ((f'{pub}/{slug}@2x.webp', 1280, 110 * 1024), (f'{pub
         t.save(path, 'WEBP', quality=q, method=6)
         if os.path.getsize(path) <= budget: break
 
+# the builder's shots (Blender axes, z up) become the stops of the studio's Tour
+shots_path = os.path.join(os.path.dirname(prompt_file), 'finish', 'shots.json')
+up = lambda v: [round(v[0], 4), round(v[2], 4), round(-v[1], 4)]
+shots = json.load(open(shots_path)) if os.path.exists(shots_path) else []
+tour = [{'name': s['name'][:60], 'position': up(s['position']), 'target': up(s['target']), 'fov': max(20, min(100, s['fov']))} for s in shots[:12]]
 lo, hi = meta['bounds']['min'], meta['bounds']['max']
 inside = lambda v, i: max(lo[i] + 0.4, min(hi[i] - 0.4, v))
 # the studio centres a loaded model in x / z and stands it on its lowest point: put it back where it was
@@ -77,6 +82,7 @@ world = {
     'player': {'mode': 'firstPerson', 'spawn': [inside(cam['position'][0], 0), 0.05, inside(cam['position'][2], 2)],
                'yaw': cam['yaw'], 'moveSpeed': 2.4, 'jumpSpeed': 4},
     'opening': {'position': cam['position'], 'target': cam['target'], 'fov': max(20, min(100, cam['fov']))},
+    **({'views': tour} if tour else {}),
     'startMode': 'walkthrough', 'profile': 'walkthrough',
     'meshes': {}, 'generators': {}, 'scripts': {}, 'rules': [], 'hud': [], 'state': {}, 'tests': [],
 }

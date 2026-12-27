@@ -59,3 +59,20 @@ Seen in the rooms made so far; look for each of them.
 - Fire as smooth tongues. Use thin layered sheets, glow mixed with transparency, over charred logs and embers.
 - The side the photo does not show left bare or black.
 - Clear glass objects vanish in the bake like window panes: give vases a tint in a Principled material.
+
+## Light and shots
+
+Judge the light on its own, by day and by night, from every shot, before calling a room finished:
+
+- Every light has a visible source (a window, a lamp, a flame), and its brightness, colour and falloff fit that source. No
+  invisible fill that a viewer could notice.
+- Exposure: detail in the brightest wall and in the darkest corner. Nothing burnt out except the sky, a bulb or a flame.
+- Whites stay believable: daylight neutral to slightly warm, lamps 2700 to 3000 K. White linen under a lamp is warm, not orange.
+- Shadows touch the objects that cast them; soft light gives soft shadows, sun gives sharp ones. No light leaks at wall, floor
+  and ceiling joints or round window frames, no blotches, fireflies or banding.
+- Lampshades glow through, with the bulb's hot spot hidden; the wall behind shows the lamp's pool.
+- By night the whole room still reads: two or three pools of light, not one lamp in a black room. Windows show dusk or night.
+
+Render at least 8 shots into `shots/`, by day and by night: the opening view, the two opposite corners, the wall behind the
+opening view, eye height in the middle of the room, and three or more details (textiles, plants, a tabletop, the lamp). List
+them in `shots.json` as `[{"name", "position", "target", "fov"}]` in Blender coordinates (metres, Z up; vertical fov in degrees).
