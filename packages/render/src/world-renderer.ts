@@ -74,7 +74,7 @@ import { captureMime, captureNeedsResize, pixelsAreBlank, captureSize, MAX_VIEWS
 import { FrameStats } from './view/frame-stats';
 import { gradeFor, gradeWithPreset, NEUTRAL_GRADE } from './gpu/grade';
 import { animeEffects, autoTier, degrade, effectsKey, effectsOf, evScale, GRADE_PRESETS, isGradePresetId, presetFor, RENDER_TIERS, resolveEffects, type EffectOverrides, type GradePreset, type GradePresetId, type PostEffects, type RenderTier } from './gpu/finishing';
-import { CameraTour, composeKey, TITLE_PITCH_DOWN, TITLE_PITCH_UP, type TourKey, DRONE_TOUR_RADIUS, TOUR_SECONDS, droneTourKeys, tourKeys, tourSections } from './view/tour';
+import { CameraTour, composeKey, TITLE_PITCH_DOWN, TITLE_PITCH_UP, type TourKey, DRONE_TOUR_RADIUS, TOUR_SECONDS, droneTourKeys, roomTourKeys, tourKeys, tourSections } from './view/tour';
 import { AdaptiveResolution, MOTION_PROFILES, motionOptions, passFloorOf, type MotionProfile } from './view/adaptive-resolution';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { textureWork } from './gpu/task-queue';
@@ -2594,6 +2594,15 @@ export class WorldRenderer {
     return this.rig.focusing;
   }
 
+  /** World bounds of the room the world is modelled as (its `interior` entity), else null. */
+  private roomBox(): Box3 | null {
+    let box: Box3 | null = null;
+    this.sync.forEachNode((node) => {
+      if (!box && node.object.visible && node.entity.tags.includes('interior')) box = new Box3().setFromObject(node.content);
+    });
+    return box;
+  }
+
   /** True while a fly-through tour plays (see {@link startTour}). */
   get touring(): boolean {
     return this.rig.touring;
@@ -2614,6 +2623,19 @@ export class WorldRenderer {
     if (!f) return false;
     const items = collectFramingItems(this.sync);
     const cam = this.perspective.position;
+    // Inside a room modelled as one piece the tour stays between its walls.
+    const room = this.roomBox();
+    if (room && room.containsPoint(cam)) {
+      const reach = (a: Vec3, b: Vec3): boolean => {
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        const hit = this.raycastWorld(a, [b[0] - a[0], b[1] - a[1], b[2] - a[2]], d + 0.35);
+        return !hit || Math.hypot(hit.point[0] - a[0], hit.point[1] - a[1], hit.point[2] - a[2]) > d + 0.35;
+      };
+      const keys = roomTourKeys({ pos: [cam.x, cam.y, cam.z], target: this.orbitTarget() }, room.min.toArray() as Vec3, room.max.toArray() as Vec3, reach);
+      this.rig.startTour(new CameraTour(keys, seconds ?? TOUR_SECONDS));
+      this.needsDraw = true;
+      return true;
+    }
     // A large scene gets the drone tour: each section revealed, orbited close up and left by a high transit.
     if (f.radius >= DRONE_TOUR_RADIUS) {
       const sections = tourSections(items, f.radius);

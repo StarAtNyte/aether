@@ -393,7 +393,7 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const world = game.world;
-  const exp = useMemo(() => experienceFor(game.startMode, game.profile, hasBuilding(world), !!world.story, !!world.guide), [game.startMode, game.profile, world]);
+  const exp = useMemo(() => experienceFor(game.startMode, game.profile, hasBuilding(world), !!world.story, !!world.guide, Object.values(world.entities).some((e) => e.tags.includes('interior'))), [game.startMode, game.profile, world]);
   const [explore, setExplore] = useState<ExploreState | null>(null);
   const [exploreMod, setExploreMod] = useState<ExploreModule | null>(null);
   /** The shared-visit controls (worlds with `sharedVisits`), loaded once the world is up. */
@@ -766,7 +766,8 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
     if (exp.kind !== 'game') {
       // Any kind plays as the human character, seen from behind (a walkthrough world's first person would hide them).
       if (standing) sim.placePlayer(standing.feet, standing.yawDeg);
-      sim.setCameraView('follow');
+      // indoors a camera behind the player sees mostly their back
+      sim.setCameraView(exp.guided && world.player?.mode === 'firstPerson' ? 'firstPerson' : 'follow');
     }
     // The story's people step aside: the visitor plays the one the film followed.
     for (const id of storyCast(world)) sim.renderer.setEntityProperty(id, 'visible', false);

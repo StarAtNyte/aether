@@ -59,6 +59,7 @@ entities = {'room': model('room', title, 'room.glb', meta['bounds'], physics={'b
 if 'outside' in meta:
     entities['outside'] = model('outside', 'Outdoor view', 'outside.glb', meta['outside'])
     entities['outside']['tags'].append('nocollide')
+entities['room']['tags'].append('interior')  # the walk page and the tour stay inside
 world = {
     'id': 'world', 'name': title, 'description': desc, 'version': 1, 'seed': 1,
     'entities': entities,

@@ -46,7 +46,7 @@ export type ProfileLike = 'game' | 'walkthrough' | 'showcase' | 'city' | 'vr' | 
  * follows its profile: a city's is the drone); a walkthrough is architecture; a city profile is a city; the rest is a
  * showcase. No start mode at all (an old game build) is a game.
  */
-export function experienceFor(startMode: StartModeLike, profile: ProfileLike, hasBuilding = false, hasStory = false, hasGuide = false): Experience {
+export function experienceFor(startMode: StartModeLike, profile: ProfileLike, hasBuilding = false, hasStory = false, hasGuide = false, isInterior = false): Experience {
   // A guided showroom: inside, on foot, with its guide (whatever its kind, unless it is a game started from its title).
   if (hasGuide && startMode !== 'play') return { kind: 'arch', entry: 'hero-tour', explore: 'walk', dollhouse: hasBuilding, photo: true, stopsLabel: 'Viewpoints', guided: true };
   // A story world (profile `story`, or any world started on its film): the film first, then P plays, Tab/O explores.
@@ -55,6 +55,8 @@ export function experienceFor(startMode: StartModeLike, profile: ProfileLike, ha
     const explore: ExploreStyle = profile === 'city' ? 'drone' : profile === 'walkthrough' ? 'walk' : 'orbit';
     return { kind: 'game', entry: 'title', explore, dollhouse: explore === 'walk' && hasBuilding, photo: true, stopsLabel: profile === 'city' ? 'Districts' : 'Viewpoints' };
   }
+  // A room modelled as one piece has no outside to show: it opens inside, on foot, at the walkthrough start.
+  if (isInterior) return { kind: 'arch', entry: 'hero-tour', explore: 'walk', dollhouse: false, photo: true, stopsLabel: 'Viewpoints', guided: true };
   // Architecture opens like a scene (a fly-in to the outside, viewpoints, the cut-away dollhouse); you walk it only from Play.
   if (startMode === 'walkthrough' || profile === 'walkthrough') return { kind: 'arch', entry: 'fly-in', explore: 'orbit', dollhouse: hasBuilding, photo: true, stopsLabel: 'Viewpoints' };
   if (profile === 'city') return { kind: 'city', entry: 'street-drone', explore: 'drone', dollhouse: false, photo: true, stopsLabel: 'Districts' };

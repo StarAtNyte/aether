@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { CameraTour, tourKeys, droneTourKeys, tourSections } from '../src/view/tour';
+import { CameraTour, roomTourKeys, tourKeys, droneTourKeys, tourSections } from '../src/view/tour';
 import { CameraRig } from '../src/view/camera-rig';
 import { describeSites, probeAllocations } from '../../../tests/unit/alloc-probe';
 
@@ -17,6 +17,24 @@ describe('camera tour', () => {
     // Keys circle the centre: their bearings cover more than half a turn.
     const bearings = keys.map((k) => Math.atan2(k.pos[0], k.pos[2]));
     expect(Math.max(...bearings) - Math.min(...bearings)).toBeGreaterThan(Math.PI);
+  });
+
+  it('stays between the walls of a room, even when furniture blocks part of the way', () => {
+    const eye = { pos: [0.7, 1.4, 2.5] as [number, number, number], target: [0.7, 1.4, 0] as [number, number, number] };
+    const legs: [number[], number[]][] = [];
+    const keys = roomTourKeys(eye, [-3.7, 0, -4.6], [3.7, 3, 4.6], (a, b) => {
+      const ok = !(b[0] > 1 && b[2] < 0);
+      if (ok) legs.push([a, b]);
+      return ok;
+    });
+    expect(keys.length).toBeGreaterThan(4);
+    expect(keys[keys.length - 1]!.pos).toEqual(eye.pos);
+    for (const k of keys) {
+      expect(Math.abs(k.pos[0])).toBeLessThan(3.7);
+      expect(Math.abs(k.pos[2])).toBeLessThan(4.6);
+      expect(k.pos[1]).toBe(1.4);
+      expect(k.pos[0] > 1 && k.pos[2] < 0).toBe(false);
+    }
   });
 
   it('plays smoothly from start to end and then stops', () => {

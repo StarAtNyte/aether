@@ -30,6 +30,10 @@ describe('experience by kind', () => {
     expect(experienceFor('orbit', undefined).kind).toBe('showcase');
     expect(experienceFor('walkthrough', 'game').kind).toBe('arch');
   });
+
+  it('opens a room modelled as one piece inside, on foot', () => {
+    expect(experienceFor('walkthrough', 'walkthrough', false, false, false, true)).toMatchObject({ kind: 'arch', explore: 'walk', guided: true, dollhouse: false });
+  });
 });
 
 describe('player keys', () => {

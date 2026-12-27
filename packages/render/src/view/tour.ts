@@ -51,6 +51,34 @@ export function tourKeys(from: TourKey, center: Vec3, radius: number, focus: rea
 }
 
 /**
+ * Keys of a slow walk round the inside of a room (its box `min`..`max`), beginning and ending at the current pose: at the
+ * current eye height, looking across the middle. A spot that cannot be reached in a clear line from the one before is left out.
+ */
+export function roomTourKeys(from: TourKey, min: Vec3, max: Vec3, clear: (a: Vec3, b: Vec3) => boolean): TourKey[] {
+  const cx = (min[0] + max[0]) / 2;
+  const cz = (min[2] + max[2]) / 2;
+  const start = Math.atan2((from.pos[0] - cx) / (max[0] - min[0]), (from.pos[2] - cz) / (max[2] - min[2]));
+  const y = from.pos[1];
+  const keys: TourKey[] = [from];
+  const stops = 8;
+  for (let i = 1; i < stops; i++) {
+    const a = start + (i / stops) * Math.PI * 2;
+    // the widest reachable ring at this angle
+    for (const k of [0.32, 0.22, 0.12]) {
+      const pos: Vec3 = [cx + Math.sin(a) * k * (max[0] - min[0]), y, cz + Math.cos(a) * k * (max[2] - min[2])];
+      if (!clear((keys[keys.length - 1] as TourKey).pos, pos)) continue;
+      const far = 0.35;
+      keys.push({ pos, target: [cx - Math.sin(a) * far * (max[0] - min[0]), y * 0.85 + min[1] * 0.15, cz - Math.cos(a) * far * (max[2] - min[2])] });
+      break;
+    }
+  }
+  // back the way it came when the last leg is blocked
+  if (!clear((keys[keys.length - 1] as TourKey).pos, from.pos)) for (let i = keys.length - 2; i > 0; i--) keys.push(keys[i] as TourKey);
+  keys.push({ pos: [...from.pos], target: [...from.target] });
+  return keys;
+}
+
+/**
  * The arc around `start` (offsets in radians, [negative, positive]) whose views are all clear, sampled every 15°;
  * null when the whole circle is clear (or nothing beside the start is).
  */
