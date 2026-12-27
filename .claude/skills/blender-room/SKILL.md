@@ -1,6 +1,6 @@
 ---
 name: blender-room
-description: Build a photoreal, walkable 3D room (or hall, showroom, interior) in Blender from a text prompt or a photo and add it to the studio's Rooms gallery. Use when the user asks for a room, interior or exhibition space made with Blender, a realistic or photorealistic room, or to refine, re-light or re-bake an existing Blender room.
+description: Build a photoreal, walkable 3D room (or hall, showroom, interior) in Blender from a text prompt or a picture and add it to the studio's Rooms gallery. Use when the user asks for a room, interior or exhibition space made with Blender, wants a photo turned into a 3D room, a realistic or photorealistic room, or to refine, re-light or re-bake an existing Blender room.
 ---
 
 # A photoreal room in Blender
@@ -13,8 +13,17 @@ The bar: photographic, never cartoonish, for every object seen alone from close 
 
 It makes the photo, recovers the camera, has Claude build the scene, refines it object by object until a separate reviewer
 passes it, bakes the light, and publishes (commit and push; `NO_PUSH=1` only writes the files). It takes hours: run it in tmux or
-in the background and report from its log. It is resumable: run the same command again. To start from the user's own picture,
-save it as `data/rooms/<room-id>.png` in the AHA-3D checkout first.
+in the background and report from its log. It is resumable: run the same command again.
+
+From a picture instead of a description (a photo of a real room, or any image):
+
+    NO_PUSH=1 ROOM_PHOTO=/path/to/picture.jpg scripts/blender/aha3d/room.sh <room-id> ["<what matters in it>"]
+
+The picture fixes one view; what is behind the camera is invented, so say so. Without `NO_PUSH=1` the room and its thumbnail go
+into the public gallery: leave it out only when the user asked to publish that picture's room. Give each room a new id.
+
+It runs only on the user's own computer. `room.sh --check` lists what is missing. To install AHA-3D, follow
+`.agents/skills/aha3d-reconstruct/SKILL.md` in its checkout (`AHA3D_ROOT`); this workflow uses its Pi3X camera and depth step.
 
 Settings: `ROOM_MODEL` (default `opus`, the newest Opus; pass any newer model's name), `ROOM_EFFORT`, `ROOM_ROUNDS`
 (most review rounds), `BAKE_DENSITY` (texels per metre), `BAKE_SAMPLES`, `BAKE_JOBS`.

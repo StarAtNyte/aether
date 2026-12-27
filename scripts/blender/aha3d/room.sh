@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# One photoreal room from a text prompt, built in Blender by Claude Code and published to the studio.
+# One photoreal room from a text prompt or a picture, built in Blender by Claude Code and published to the studio.
 #
 #   scripts/blender/aha3d/room.sh <room-id> "<room description>"
+#   ROOM_PHOTO=picture.jpg scripts/blender/aha3d/room.sh <room-id> ["<room description>"]     from your own picture
+#   scripts/blender/aha3d/room.sh --check     what is missing on this computer, if anything
 #
-# Steps: photo (Codex's image tool, or your own picture saved as data/rooms/<room-id>.png in the AHA-3D checkout) ->
+# Steps: photo (Codex's image tool, or your own picture, ROOM_PHOTO) ->
 # camera and 3D points (AHA-3D's Pi3X prep) -> author.sh: Claude builds the scene and refines it object by object until a
 # separate reviewer passes it -> Cycles bake of all light into per-object textures -> light GLB -> publish_room.sh
 # (adds the room to the studio, commits, pushes; Vercel deploys. NO_PUSH=1 only writes the files).
@@ -19,6 +21,16 @@ BLENDER="${BLENDER:-$HOME/opt/blender-5.2.5-linux-x64/blender}"
 AHA3D="${AHA3D:-$HOME/ssd/conda/envs/aha3d/bin/aha3d}"
 PY="${AHA3D_PYTHON:-$HOME/ssd/conda/envs/aha3d/bin/python}"
 GPU_LOCK="${AHA3D_GPU_LOCK:-/tmp/aha3d-gpu.lock}"
+if [ "$id" = --check ]; then
+  missing=()
+  [ -s "$AHA3D_ROOT/configs/runtime.local.json" ] || missing+=("AHA-3D (AHA3D_ROOT)")
+  [ -x "$BLENDER" ] || missing+=("Blender 5.2 (BLENDER)")
+  [ -x "$AHA3D" ] && [ -x "$PY" ] || missing+=("the AHA-3D Python environment (AHA3D, AHA3D_PYTHON)")
+  command -v claude > /dev/null || missing+=("Claude Code")
+  command -v nvidia-smi > /dev/null || missing+=("an NVIDIA GPU")
+  [ ${#missing[@]} -eq 0 ] && exit 0
+  (IFS=';'; echo "${missing[*]}"); exit 3
+fi
 export PYTHONNOUSERSITE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 
 data="$AHA3D_ROOT/data/rooms"; run="$AHA3D_ROOT/runs/$id"; out="$run/web"
@@ -29,12 +41,15 @@ trap 'log "FAILED at line $LINENO (see the logs in $run)"' ERR
 
 # 1. photo
 photo="$data/$id.png"
+if [ ! -s "$photo" ] && [ -n "${ROOM_PHOTO:-}" ]; then
+  "$PY" -c "import sys; from PIL import Image, ImageOps; im = ImageOps.exif_transpose(Image.open(sys.argv[1])).convert('RGB'); im.thumbnail((1536, 1536)); im.save(sys.argv[2])" "$ROOM_PHOTO" "$photo"
+fi
 if [ ! -s "$photo" ]; then
   [ -n "$desc" ] || { echo "no photo and no description for $id" >&2; exit 2; }
   log "generating the photo"
   bash "$here/gen_image.sh" "$desc" "$photo"
 fi
-[ -n "$desc" ] && printf '%s\n' "$desc" > "$run/prompt.txt"
+[ -s "$run/prompt.txt" ] && [ -z "$desc" ] || printf '%s\n' "${desc:-the room in the picture}" > "$run/prompt.txt"
 
 # 2. Pi3X prep (GPU, shared lock)
 if [ ! -s "$data/$id/pi3x/cameras.json" ]; then
