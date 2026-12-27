@@ -202,7 +202,7 @@ browsers keep up. Measured results are in [REVIEW_LOG.md](REVIEW_LOG.md).
 
 Drop files on the viewport or use **Imports → Import files**:
 
-- `.glb` / self-contained `.gltf` models (≤ 32 MB, ≤ 500 k triangles, no
+- `.glb` / self-contained `.gltf` models (≤ 256 MB, ≤ 8 M triangles, no
   external references, supported extensions only; pivot normalised;
   content-addressed ids so re-imports dedupe);
 - PNG / JPEG / WebP images become framed posters (≤ 12 MB, ≤ 8192 px);

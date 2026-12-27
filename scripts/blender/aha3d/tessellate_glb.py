@@ -1,0 +1,104 @@
+"""Finish a baked room GLB for the web: split long edges, put the floor at y = 0, mark materials unlit.
+
+blender -b --python tessellate_glb.py -- IN.glb OUT.glb [MAX_EDGE_M]
+
+- Long edges are split until none is longer than MAX_EDGE_M (default 0.6 m): software renderers mis-clip
+  huge triangles that cross the camera plane, and the floor and ceiling are a few such triangles.
+- The room is centred on the origin with its floor's top at y = 0 (Aether's ground).
+- Every material gets KHR_materials_unlit: the lighting is baked into the textures and must not be lit again.
+- OUT.json next to OUT.glb holds the photo camera (position, target, vertical fov in degrees, yaw) and the
+  room bounds, in glTF / three.js axes (y up).
+"""
+import json
+import math
+import struct
+import sys
+
+import bmesh
+import bpy
+from mathutils import Vector
+
+a = sys.argv[sys.argv.index('--') + 1:]
+src, dst = a[0], a[1]
+max_edge = float(a[2]) if len(a) > 2 else 0.6
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=src)
+scene = bpy.context.scene
+meshes = [o for o in scene.objects if o.type == 'MESH']
+
+# 1. split long edges
+for ob in meshes:
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    mw = ob.matrix_world
+    for _ in range(8):
+        long = [e for e in bm.edges if (mw @ e.verts[0].co - mw @ e.verts[1].co).length > max_edge]
+        if not long:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=False)
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.to_mesh(ob.data)
+    bm.free()
+
+# 2. centre, floor at z = 0 (Blender z up)
+def world_corners(ob):
+    return [ob.matrix_world @ Vector(c) for c in ob.bound_box]
+
+pts = [p for ob in meshes for p in world_corners(ob)]
+lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+floors = [ob for ob in meshes if 'floor' in ob.name.lower()]
+floor_top = max((p.z for ob in floors for p in world_corners(ob)), default=lo.z)
+shift = Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -floor_top))
+for ob in scene.objects:
+    ob.animation_data_clear()  # the photo camera is keyframed; the exporter would put it back at its keyed pose
+    if ob.parent is None:
+        ob.location = ob.location + shift
+bpy.context.view_layer.update()
+lo, hi = lo + shift, hi + shift
+
+def three(v):  # Blender (x, y, z) -> glTF / three.js (x, z, -y)
+    return [round(v.x, 4), round(v.z, 4), round(-v.y, 4)]
+
+meta = {'bounds': {'min': three(Vector((lo.x, hi.y, lo.z))), 'max': three(Vector((hi.x, lo.y, hi.z)))}}
+cam = next((o for o in scene.objects if o.type == 'CAMERA'), None)
+if cam:
+    pos = cam.matrix_world.translation
+    fwd = (cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))).normalized()
+    d = cam.data
+    fov_y = d.angle_y if d.sensor_fit != 'HORIZONTAL' else 2 * math.atan(math.tan(d.angle_x / 2) / (scene.render.resolution_x / scene.render.resolution_y))
+    tp, tf = three(pos), three(fwd)
+    meta['camera'] = {
+        'position': tp,
+        'target': [round(tp[i] + 3 * tf[i], 4) for i in range(3)],
+        'fov': round(math.degrees(fov_y), 2),
+        # Aether yaw: degrees, 0 faces -Z, counter-clockwise from above
+        'yaw': round(math.degrees(math.atan2(-tf[0], -tf[2])), 2),
+    }
+meta['triangles'] = sum(len(o.data.polygons) for o in meshes)
+meta['meshes'] = len(meshes)
+
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB', export_cameras=True, export_lights=False,
+                          export_image_format='JPEG', export_jpeg_quality=90)
+
+# 3. KHR_materials_unlit on every material (patch the GLB's JSON chunk)
+with open(dst, 'rb') as f:
+    data = f.read()
+jlen = struct.unpack_from('<I', data, 12)[0]
+gltf = json.loads(data[20:20 + jlen])
+for m in gltf.get('materials', []):
+    m.setdefault('extensions', {})['KHR_materials_unlit'] = {}
+used = gltf.setdefault('extensionsUsed', [])
+if 'KHR_materials_unlit' not in used:
+    used.append('KHR_materials_unlit')
+js = json.dumps(gltf, separators=(',', ':')).encode()
+js += b' ' * (-len(js) % 4)
+rest = data[20 + jlen:]
+out = struct.pack('<4sII', b'glTF', 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<I4s', len(js), b'JSON') + js + rest
+with open(dst, 'wb') as f:
+    f.write(out)
+with open(dst.rsplit('.', 1)[0] + '.json', 'w') as f:
+    json.dump(meta, f, indent=2)
+print('TESS', json.dumps(meta))

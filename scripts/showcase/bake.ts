@@ -107,7 +107,7 @@ async function withSettledSpawn(world: WorldDoc, slug: string, sandbox: ReturnTy
 }
 
 async function bake(entry: ShowcaseEntry, sandbox: ReturnType<typeof createNodeSandbox>): Promise<{ text: string; entities: number; ms: number; stored?: true }> {
-  if (entry.origin === 'photo' || entry.origin === 'agent' || entry.origin === 'blender') return bakePhoto(entry);
+  if (entry.origin === 'photo' || entry.origin === 'agent' || entry.origin === 'blender' || entry.origin === 'room') return bakePhoto(entry);
   const t0 = performance.now();
   const host = new NodeAgentHost(sandbox);
   const agent = new WorldAgent({ provider: createMockProvider({ library: GENERATOR_LIBRARY }), catalogs: CATALOGS, resolveGenerator: loadLibraryGenerator, maxRepairs: 2 });

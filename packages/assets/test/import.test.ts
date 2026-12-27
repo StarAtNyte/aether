@@ -77,9 +77,9 @@ describe('glTF / GLB import validation', () => {
   it('enforces budgets (bytes, triangles, nodes)', () => {
     expect(validateGltf(triangleGlb(), { maxBytes: 10 })).toMatchObject({ ok: false, error: expect.stringContaining('too large') });
     const { json, bin } = triangleGltf();
-    (json['accessors'] as Array<Record<string, unknown>>)[1]!['count'] = 3_000_000;
+    (json['accessors'] as Array<Record<string, unknown>>)[1]!['count'] = 30_000_000;
     expect(validateGltf(writeGlb(json, bin))).toMatchObject({ ok: false, error: expect.stringContaining('triangles') });
-    const many = triangleGltf({ extra: { nodes: Array.from({ length: 5000 }, () => ({})) } });
+    const many = triangleGltf({ extra: { nodes: Array.from({ length: 70_000 }, () => ({})) } });
     expect(validateGltf(writeGlb(many.json, many.bin))).toMatchObject({ ok: false, error: expect.stringContaining('nodes') });
   });
 

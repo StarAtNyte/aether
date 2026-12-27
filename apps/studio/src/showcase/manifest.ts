@@ -90,9 +90,11 @@ export interface ShowcaseEntry {
    * 'flagship': an art-directed showcase world; 'gallery': a saved gallery render; 'photo': an example room rebuilt from a photograph;
    * 'agent': a world the agent generated from the prompt in a recorded run, stored as it came out (re-validated and re-verified by
    * `showcase:bake`, not re-planned); 'blender': a world assembled around pieces modelled and baked in Blender by the scripts in
-   * `scripts/blender/<slug>/` (procedural only), stored as built (re-validated and re-verified, not re-planned).
+   * `scripts/blender/<slug>/` (procedural only), stored as built (re-validated and re-verified, not re-planned); 'room': a
+   * photoreal room made from a prompt by `scripts/blender/aha3d/room.sh` (AI photo, AHA-3D Blender scene, Cycles-baked GLB in
+   * `templates/models/<slug>/room.glb`), stored as built.
    */
-  origin: 'flagship' | 'gallery' | 'photo' | 'agent' | 'blender' | 'film' | 'game';
+  origin: 'flagship' | 'gallery' | 'photo' | 'agent' | 'blender' | 'film' | 'game' | 'room';
   /** A test copy of another entry (another cast, say): it reuses that entry's built pieces (`templates/models/<copyOf>/`). */
   copyOf?: string;
   /** Required for `origin: 'film'` (and only there): the footage; there is no world, so no thumbnail, saved world or publish row. */
@@ -192,4 +194,5 @@ export const SHOWCASE: readonly ShowcaseEntry[] = Object.freeze([
   { slug: 'photo-twin-room', title: 'Twin room (from a photo)', kind: 'architecture', curation: 'candidate', origin: 'photo', description: 'A twin room with two single beds and a wardrobe, rebuilt from a photograph.', prompt: 'Recreate this twin room from the photo', photo: { file: 'bedroom-cc0-twin.jpg', author: 'Profpcde', licence: 'CC0 1.0', url: 'https://commons.wikimedia.org/wiki/File:Twin_room_in_a_German_youth_hostel_with_single_beds_and_wardrobe_A.jpg' } },
   { slug: 'photo-four-poster', title: 'Four-poster bedroom (from a photo)', kind: 'architecture', curation: 'candidate', origin: 'photo', description: 'A white bedroom with a four-poster bed and beams, rebuilt from a photograph.', prompt: 'Make this four-poster bedroom in 3D', photo: { file: 'bedroom-pd-1.jpg', author: 'Government of the United States Virgin Islands', licence: 'Public domain', url: 'https://commons.wikimedia.org/wiki/File:USVI_IMG_5175_-_White-walled_bedroom_with_a_four-poster_bed_colorful_rug_and_modern_furniture_in_bright_airy_setting.jpg' } },
   { slug: 'photo-vaulted-bedroom', title: 'Vaulted bedroom (from a photo)', kind: 'architecture', curation: 'candidate', origin: 'photo', description: 'A bright bedroom under a white vaulted ceiling with a zigzag rug, rebuilt from a photograph.', prompt: 'Make this vaulted bedroom in 3D', photo: { file: 'bedroom-pd-2.jpg', author: 'Government of the United States Virgin Islands', licence: 'Public domain', url: 'https://commons.wikimedia.org/wiki/File:USVI_IMG_5201_-_Bright_modern_bedroom_with_a_white_vaulted_ceiling_a_colorful_zigzag_rug_and_a_four-poster_bed.jpg' } },
+  // --- Photoreal rooms from a prompt, built in Blender by AHA-3D (scripts/blender/aha3d/publish_room.sh adds them above this line) ---
 ] satisfies ShowcaseEntry[]);

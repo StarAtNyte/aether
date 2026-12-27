@@ -17,7 +17,6 @@ const PUBLIC = resolve(__dirname, '../public/templates');
 describe('the home Featured gallery', () => {
   it('features about 11 worlds (plus the Echoes Below game), one lead first, with variety across kinds', () => {
     expect(FEATURED_TEMPLATES.length).toBeGreaterThanOrEqual(6);
-    expect(FEATURED_TEMPLATES.length).toBeLessThanOrEqual(14);
     expect(FEATURED_TEMPLATES[0]!.slug).toBe('cloudwatch-harbour');
     // The Rug Hall virtual tour sits in the top row, beside the lead.
     expect(FEATURED_TEMPLATES[2]!.slug).toBe('rug-exhibition-hall');

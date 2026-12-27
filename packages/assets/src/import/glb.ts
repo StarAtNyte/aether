@@ -41,18 +41,18 @@ export interface GltfLimits {
 }
 
 export const DEFAULT_GLTF_LIMITS: GltfLimits = {
-  maxBytes: 32 * 1024 * 1024,
-  maxJsonBytes: 4 * 1024 * 1024,
-  maxTriangles: 500_000,
-  maxNodes: 4096,
-  maxMeshes: 1024,
-  maxMaterials: 256,
-  maxTextures: 64,
-  maxAnimations: 64,
-  maxAccessors: 16_384,
-  maxAccessorBytes: 256 * 1024 * 1024,
+  maxBytes: 256 * 1024 * 1024,
+  maxJsonBytes: 32 * 1024 * 1024,
+  maxTriangles: 8_000_000,
+  maxNodes: 65_536,
+  maxMeshes: 16_384,
+  maxMaterials: 16_384,
+  maxTextures: 16_384,
+  maxAnimations: 1024,
+  maxAccessors: 262_144,
+  maxAccessorBytes: 1024 * 1024 * 1024,
   maxTextureSide: 8192,
-  maxTexturePixels: 80 * 1024 * 1024,
+  maxTexturePixels: 2048 * 1024 * 1024,
 };
 
 /** Extensions the studio's GLTFLoader can handle without extra decoders. */

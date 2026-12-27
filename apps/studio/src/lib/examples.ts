@@ -46,28 +46,32 @@ export const FEATURED_TEMPLATES: readonly WorldTemplate[] = Object.freeze(
 export const FILM_TEMPLATES: readonly FilmTemplate[] = Object.freeze(SHOWCASE.filter((t): t is FilmTemplate => t.curation === 'candidate' && isFilm(t)));
 
 /** The other shown templates ("More worlds"), in manifest order. */
-export const MORE_TEMPLATES: readonly WorldTemplate[] = Object.freeze(SHOWCASE.filter((t) => t.curation === 'candidate' && t.origin !== 'photo' && t.origin !== 'agent' && t.origin !== 'film'));
+export const MORE_TEMPLATES: readonly WorldTemplate[] = Object.freeze(SHOWCASE.filter((t) => t.curation === 'candidate' && t.origin !== 'photo' && t.origin !== 'agent' && t.origin !== 'film' && t.origin !== 'room'));
 
 /** Example rooms rebuilt from a photograph (credited), in manifest order. */
 export const PHOTO_TEMPLATES: readonly WorldTemplate[] = Object.freeze(SHOWCASE.filter((t) => t.curation === 'candidate' && t.origin === 'photo'));
+
+/** Photoreal rooms built in Blender from a prompt (AHA-3D, `scripts/blender/aha3d`) and not featured, in manifest order. */
+export const ROOM_TEMPLATES: readonly WorldTemplate[] = Object.freeze(SHOWCASE.filter((t) => t.curation === 'candidate' && t.origin === 'room'));
 
 /** Worlds the agent generated from a prompt in recorded runs, saved as they came out, in manifest order. */
 export const AGENT_TEMPLATES: readonly WorldTemplate[] = Object.freeze(SHOWCASE.filter((t) => t.curation === 'candidate' && t.origin === 'agent'));
 
 /** Every template that is shown somewhere: featured first, then the others. */
-export const TEMPLATES: readonly WorldTemplate[] = Object.freeze([...FEATURED_TEMPLATES, ...FILM_TEMPLATES, ...MORE_TEMPLATES, ...AGENT_TEMPLATES, ...PHOTO_TEMPLATES]);
+export const TEMPLATES: readonly WorldTemplate[] = Object.freeze([...FEATURED_TEMPLATES, ...FILM_TEMPLATES, ...MORE_TEMPLATES, ...AGENT_TEMPLATES, ...PHOTO_TEMPLATES, ...ROOM_TEMPLATES]);
 
 /** The templates that are worlds (everything but films and standalone games): what can be opened in the editor, remixed or rebuilt. */
 export const WORLD_TEMPLATES: readonly WorldTemplate[] = Object.freeze(TEMPLATES.filter(isWorld));
 
 /** The groups of the Templates page: one per kind, plus the rooms rebuilt from a photograph. */
-export type TemplateGroup = 'game' | 'architecture' | 'scene' | 'physics' | 'story' | 'photo';
+export type TemplateGroup = 'game' | 'architecture' | 'scene' | 'physics' | 'story' | 'photo' | 'rooms';
 
 /** The group a template is listed under (a room rebuilt from a photo is "Photo to 3D", whatever its kind). */
-export const templateGroup = (t: WorldTemplate): TemplateGroup => (t.origin === 'photo' ? 'photo' : t.kind);
+export const templateGroup = (t: WorldTemplate): TemplateGroup => (t.origin === 'photo' ? 'photo' : t.origin === 'room' ? 'rooms' : t.kind);
 
 /** Groups in display order, with their heading, one-line lead and filter label. */
 export const TEMPLATE_GROUPS: readonly { id: TemplateGroup; label: string; title: string; lead: string }[] = Object.freeze([
+  { id: 'rooms', label: 'Rooms', title: 'Rooms', lead: 'Photoreal rooms made from a prompt: an AI photo, rebuilt in Blender by AHA-3D with the lighting baked in Cycles. Walk in from the photo\'s viewpoint.' },
   { id: 'architecture', label: 'Architecture', title: 'Architecture', lead: 'Houses, venues and interiors you can walk through, cut open and relight. Cards say whether the offline planner or a live AI run built them.' },
   { id: 'game', label: 'Games', title: 'Games', lead: 'Playable worlds with goals, rules and a verified win: open one, play it, then ask the agent to change it.' },
   { id: 'scene', label: 'Scenes', title: 'Scenes', lead: 'Landscapes and settings to explore and restyle.' },
@@ -135,7 +139,7 @@ export interface ExamplePrompt {
 }
 
 /** True when the offline planner rebuilds the template from its prompt (not a photo room, not a world from a live Claude Code or Codex run). */
-export const isPlannerRebuildable = (t: WorldTemplate): boolean => t.origin !== 'photo' && t.origin !== 'blender' && t.origin !== 'film' && t.origin !== 'game' && !(t.origin === 'agent' && t.provenance !== 'offline-planner');
+export const isPlannerRebuildable = (t: WorldTemplate): boolean => t.origin !== 'photo' && t.origin !== 'room' && t.origin !== 'blender' && t.origin !== 'film' && t.origin !== 'game' && !(t.origin === 'agent' && t.provenance !== 'offline-planner');
 
 /** The shown templates' prompts as example prompts (photo rooms and live-run worlds are left out: their prompt does not rebuild the room offline). */
 export const EXAMPLE_PROMPTS: readonly ExamplePrompt[] = Object.freeze(TEMPLATES.filter(isPlannerRebuildable).map((t) => ({ title: t.title, prompt: t.prompt, kind: t.kind })));
