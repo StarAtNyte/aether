@@ -5,9 +5,11 @@
 #   NIGHT_OF=OLD_DIR scripts/blender/aha3d/bake_room.sh OUT_DIR                only the night of an earlier bake again
 #
 # ENTITIES.json names objects that stay separate in the world (tessellate_glb.py). NIGHT_OF keeps the day of OLD_DIR and is
-# for a fault that shows only at night. A bake is mostly per-object setup on one CPU thread, so it runs as several Blender
-# processes: as many as the free GPU memory, RAM and BAKE_JOBS allow. One bake runs at a time.
-# BAKE_DENSITY (texels per metre, 400), BAKE_SAMPLES (400), BAKE_BATCH (objects per call, 40), BAKE_JOBS (at most, 6).
+# for a fault that shows only at night. A bake is mostly per-object setup on one CPU thread, so it is cut into BAKE_PARTS
+# parts, baked by as many Blender processes at once as the free GPU memory, RAM and BAKE_JOBS allow. A process keeps all its
+# textures in RAM until its part is written: more parts need less. Run the same command again after a failure and only the
+# missing parts are baked. One bake runs at a time.
+# BAKE_DENSITY (texels per metre, 400), BAKE_SAMPLES (400), BAKE_BATCH (objects per call, 40), BAKE_PARTS (4), BAKE_JOBS (at most, 6).
 set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/settings.sh"
 if [ -n "${NIGHT_OF:-}" ]; then out="$1"; scene="$NIGHT_OF/source.blend"; entities=; name=night; export BAKE_NIGHT_ONLY=1
@@ -18,19 +20,28 @@ gpu_free() { nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | 
 exec 8>"${AHA3D_GPU_LOCK:-/tmp/aha3d-gpu.lock}.bake"; flock 8  # one room's bake at a time, using the whole GPU
 while gpu=$(gpu_free); [ "$gpu" -lt 3000 ]; do log "waiting: the bake needs 3000 MB of free GPU memory ($gpu MB free)"; sleep 60; done
 ram=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
-n=$(( (gpu - 500) / 2500 )); m=$(( (ram - 4000) / 10000 ))  # a large room's process grows to 10 GB of RAM
+n=$(( (gpu - 500) / 2500 )); m=$(( (ram - 4000) / 10000 ))  # a quarter of a large room grows to about 10 GB of RAM
 [ "$m" -lt "$n" ] && n=$m; [ "$n" -gt "${BAKE_JOBS:-6}" ] && n=${BAKE_JOBS:-6}; [ "$n" -lt 1 ] && n=1
-log "baking $scene in $n processes"
-[ "$scene" -ef "$out/source.blend" ] || cp "$scene" "$out/source.blend"
-rm -f "$out"/part_*.glb "$out"/night_*.glb
-pids=()
-for ((i = 0; i < n; i++)); do
-  BAKE_DEVICE=GPU BAKE_SHARD=$i/$n nice -n 5 "$BLENDER" -b -t 12 "$out/source.blend" --python-exit-code 1 --python "$here/bake_glb.py" -- \
-    "$out/${name}_$i.glb" "${BAKE_DENSITY:-400}" "${BAKE_SAMPLES:-400}" "${BAKE_BATCH:-40}" > "$out/bake_$i.log" 2>&1 &
-  pids+=($!)
+parts=${BAKE_PARTS:-4}
+log "baking $scene in $parts parts, $n at a time"
+cmp -s "$scene" "$out/source.blend" || { rm -f "$out"/part_*.glb "$out"/night_*.glb; cp "$scene" "$out/source.blend"; }  # another scene: start again
+bake_part() {
+  local file="$out/${name}_$1.glb"
+  [ -s "$file" ] && return
+  mkdir -p "$out/unfinished"
+  BAKE_DEVICE=GPU BAKE_SHARD=$1/$parts nice -n 5 "$BLENDER" -b -t 12 "$out/source.blend" --python-exit-code 1 --python "$here/bake_glb.py" -- \
+    "$out/unfinished/${name}_$1.glb" "${BAKE_DENSITY:-400}" "${BAKE_SAMPLES:-400}" "${BAKE_BATCH:-40}" > "$out/bake_$1.log" 2>&1 || true
+  [ -s "$out/unfinished/${name}_$1.glb" ] && mv "$out/unfinished/${name}_$1.glb" "$file" || true
+}
+for ((i = 0; i < parts; i++)); do
+  while [ "$(jobs -rp | wc -l)" -ge "$n" ]; do wait -n || true; done
+  bake_part "$i" &
 done
-for p in "${pids[@]}"; do wait "$p"; done
-if grep -liE "out of (GPU )?memory" "$out"/bake_*.log; then log "the bake ran out of memory; run it again with a smaller BAKE_JOBS"; exit 1; fi
+wait
+rm -rf "$out/unfinished"
+for ((i = 0; i < parts; i++)); do
+  [ -s "$out/${name}_$i.glb" ] || { log "part $i failed, see $out/bake_$i.log; run the same command again, after running out of memory with BAKE_JOBS=1"; exit 1; }
+done
 flock -u 8
 if [ -n "${NIGHT_OF:-}" ]; then
   for old in "$NIGHT_OF"/part_*.glb; do "$PY" "$here/merge_night.py" "$old" "$out/$(basename "$old")" "$out"/night_*.glb; done
