@@ -108,7 +108,8 @@ cd "$repo"
 git add "apps/studio/public/templates/models/$slug" "apps/studio/public/templates/worlds/$slug.json" \
   "apps/studio/public/templates/$slug.webp" "apps/studio/public/templates/$slug@2x.webp" \
   apps/studio/src/showcase/manifest.ts apps/studio/src/showcase/publish.ts
-git commit -q -m "feat(rooms): add $title, a photoreal room built in Blender by AHA-3D"
+git cat-file -e "HEAD:apps/studio/public/templates/worlds/$slug.json" 2>/dev/null && verb=refine || verb=add
+git commit -q -m "feat(rooms): $verb $title, a photoreal room built in Blender by AHA-3D"
 git pull -q --rebase origin main
 git push -q origin HEAD:main
 git log -1 --format='%h %s'

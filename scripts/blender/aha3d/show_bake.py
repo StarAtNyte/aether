@@ -6,7 +6,9 @@ import json
 import math
 import os
 import re
+import struct
 import sys
+import tempfile
 
 import bpy
 from mathutils import Vector
@@ -14,7 +16,29 @@ from mathutils import Vector
 glb, shots, out, *rest = sys.argv[sys.argv.index('--') + 1:]
 pattern = re.compile(rest[0] if rest else '.')
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=os.path.abspath(glb))
+
+
+def load(path):
+    """Import a GLB with its night textures: the importer drops them from materials marked unlit, as a finished room's are."""
+    raw = open(path, 'rb').read()
+    n = struct.unpack('<I', raw[12:16])[0]
+    doc = json.loads(raw[20:20 + n])
+    for mat in doc['materials']:
+        mat.get('extensions', {}).pop('KHR_materials_unlit', None)
+    head = json.dumps(doc).encode()
+    head += b' ' * (-len(head) % 4)
+    with tempfile.NamedTemporaryFile(suffix='.glb') as f:
+        f.write(struct.pack('<4sII', b'glTF', 2, len(raw) - n + len(head)) + struct.pack('<I4s', len(head), b'JSON') + head + raw[20 + n:])
+        f.flush()
+        bpy.ops.import_scene.gltf(filepath=f.name)
+
+
+load(glb)
+# a finished room.glb stands on the origin (its room.json says how far it moved) and has its outdoor view beside it
+side, outside = os.path.splitext(glb)[0] + '.json', os.path.join(os.path.dirname(os.path.abspath(glb)), 'outside.glb')
+shift = Vector(json.load(open(side))['shift'] if os.path.exists(side) else (0, 0, 0))
+if os.path.exists(side) and os.path.exists(outside):
+    load(outside)
 scene = bpy.context.scene
 scene.render.engine = 'BLENDER_EEVEE'
 scene.view_settings.view_transform = 'Standard'
@@ -47,7 +71,7 @@ for time in ('day', 'night'):
             nt.links.new(picture[time], glow.inputs[0])
     for shot in json.load(open(shots)):
         if pattern.search(shot['name']):
-            at, to = Vector(shot['position']), Vector(shot['target'])
+            at, to = Vector(shot['position']) + shift, Vector(shot['target']) + shift
             camera.location, camera.rotation_euler = at, (to - at).to_track_quat('-Z', 'Y').to_euler()
             camera.data.angle_y = math.radians(shot['fov'])
             scene.render.filepath = os.path.join(os.path.abspath(out), f"{shot['name']}_{time}.png")
