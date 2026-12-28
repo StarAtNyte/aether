@@ -86,6 +86,36 @@ describe('quantized geometry on the GPU', () => {
     }
   });
 
+  it('gives every object its own matrix back when a draw renders the shadow map from inside itself', () => {
+    const f = fakeRenderer();
+    const plain = f.renderer._renderObjectDirect;
+    const at = (y: number): Mesh => {
+      const m = new Mesh(new BoxGeometry(3, 2, 5), new MeshStandardMaterial());
+      m.position.set(0, y, 0);
+      m.updateMatrixWorld(true);
+      quantizeOnGpu(m.geometry, m);
+      return m;
+    };
+    const upstairs = at(3.6), ground = at(0);
+    let nested = false;
+    f.renderer._renderObjectDirect = function (object: Mesh) {
+      if (!nested) {
+        nested = true;
+        for (const caster of [ground, upstairs]) f.renderer._renderObjectDirect(caster, caster.material);
+        nested = false;
+      }
+      plain.call(this, object);
+    };
+    installGpuQuantize(f.renderer);
+    const world = [upstairs, ground].map((m) => m.matrixWorld.clone());
+    f.renderer._renderObjectDirect(upstairs, upstairs.material);
+    expect(upstairs.matrixWorld.equals(world[0]!)).toBe(true);
+    expect(ground.matrixWorld.equals(world[1]!)).toBe(true);
+    // The shadow pass and the view place the object alike.
+    expect(f.draws).toHaveLength(3);
+    expect(f.draws[1]!.equals(f.draws[2]!)).toBe(true);
+  });
+
   it('goes up as integers again after its GPU copy went (a geometry disposed while undrawn), normals packed 10:10:10', () => {
     const f = fakeRenderer();
     installGpuQuantize(f.renderer);

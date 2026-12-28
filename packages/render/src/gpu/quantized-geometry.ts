@@ -454,7 +454,10 @@ export function installGpuQuantize(renderer: unknown): void {
     }
   };
   const direct = r._renderObjectDirect;
-  const saved = new Float64Array(16);
+  // Draws nest: the first lit object of a view renders the sun's shadow map from inside its own draw. Each depth keeps its
+  // own matrix, and an object whose matrix is folded already is drawn with it as it stands.
+  const matrices: Float64Array[] = [];
+  const folded = new Set<Object3D>();
   r._renderObjectDirect = function (this: unknown, object: Object3D, material: Material, ...rest: unknown[]): unknown {
     const g = (object as Object3D & { geometry?: BufferGeometry }).geometry;
     const p = g ? plans.get(g) : undefined;
@@ -473,7 +476,9 @@ export function installGpuQuantize(renderer: unknown): void {
       }
       return direct.call(this, object, material, ...rest);
     }
+    if (folded.has(object)) return direct.call(this, object, material, ...rest);
     const e = object.matrixWorld.elements;
+    const saved = (matrices[folded.size] ??= new Float64Array(16));
     for (let i = 0; i < 16; i++) saved[i] = e[i]!;
     const { step, cx, cy, cz } = fold;
     // The shader reads q / 32767: the scale is the grid's step times 32767.
@@ -482,9 +487,11 @@ export function installGpuQuantize(renderer: unknown): void {
     e[13] = saved[1]! * cx + saved[5]! * cy + saved[9]! * cz + saved[13]!;
     e[14] = saved[2]! * cx + saved[6]! * cy + saved[10]! * cz + saved[14]!;
     for (const i of COLUMNS) e[i] = saved[i]! * scale;
+    folded.add(object);
     try {
       return direct.call(this, object, material, ...rest);
     } finally {
+      folded.delete(object);
       for (let i = 0; i < 16; i++) e[i] = saved[i]!;
     }
   };
