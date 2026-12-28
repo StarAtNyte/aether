@@ -281,13 +281,37 @@ def uv_areas(me):
     return ((b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]) / 2, real
 
 
-def lay_flat(cp, size):
-    """Unwrap cloth as whole sheets, cut only at hard edges: a projection cuts every fold into strips a texel wide, which
-    speckle. False when the shape does not lie flat (closed or strongly curved)."""
+def uv_overlap(me, cells=128, samples=4_000_000):
+    """Share of the bake UVs that lie on top of each other, such as a cloth's front on its lining."""
+    flat, _ = uv_areas(me)
+    flat = np.abs(flat)
+    if flat.sum() <= 0:
+        return 0.0
+    uv = np.empty(len(me.loops) * 2, np.float32)
+    me.uv_layers['BakeUV'].data.foreach_get('uv', uv)
+    tri = np.empty(len(me.loop_triangles) * 3, np.int32)
+    me.loop_triangles.foreach_get('loops', tri)
+    # points spread evenly over the triangles' area: a cell covered once gets its own share, one covered twice gets double
+    rng = np.random.default_rng(0)
+    t = np.repeat(np.arange(len(flat)), rng.multinomial(samples, flat / flat.sum(dtype=np.float64)))
+    a, b = rng.random((2, len(t)), np.float32)
+    a, b = np.where(a + b > 1, 1 - a, a), np.where(a + b > 1, 1 - b, b)
+    p, q, r = uv.reshape(-1, 2)[tri.reshape(-1, 3)[t]].transpose(1, 0, 2)
+    x, y = np.clip((p + a[:, None] * (q - p) + b[:, None] * (r - p)) * cells, 0, cells - 1).astype(int).T
+    cover = np.bincount(y * cells + x, minlength=cells ** 2) * (flat.sum() * cells ** 2 / samples)
+    return float(np.maximum(cover - 1.25, 0).sum() / cover.sum())
+
+
+def lay_flat(cp, size, hard):
+    """Unwrap cloth as whole sheets, cut only at edges sharper than `hard` degrees: a projection cuts every fold into
+    strips a texel wide, which speckle. False when the shape does not lie flat (closed or strongly curved)."""
     me = cp.data
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.mark_seam(clear=True)
     bpy.ops.mesh.select_all(action='DESELECT')
     bpy.ops.mesh.select_mode(type='EDGE')
-    bpy.ops.mesh.edges_select_sharp(sharpness=math.radians(60))
+    bpy.ops.mesh.edges_select_sharp(sharpness=math.radians(hard))
     bpy.ops.mesh.mark_seam(clear=False)
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.unwrap(method='ANGLE_BASED', fill_holes=False, margin_method='ADD', margin=3 / size)
@@ -301,7 +325,7 @@ def lay_flat(cp, size):
     k = flat[ok] / real[ok]
     mid = np.median(np.abs(k))
     good = np.sign(np.median(k)) * k > mid * 0.4
-    return bool(mid > 0 and real[ok][good].sum() > 0.985 * real[ok].sum())
+    return bool(np.abs(flat).sum() > 0.05 and real[ok][good].sum() > 0.985 * real[ok].sum() and uv_overlap(me) < 0.02)
 
 
 def unwrap(cp, size):
@@ -309,8 +333,8 @@ def unwrap(cp, size):
     bpy.ops.object.select_all(action='DESELECT')
     cp.select_set(True)
     bpy.context.view_layer.objects.active = cp
-    bpy.ops.object.mode_set(mode='EDIT')
-    flat = len(cp.data.polygons) > 200 and lay_flat(cp, size)
+    # a rounded hem has no sharp edge: cut at gentler ones until front and lining come apart
+    flat = len(cp.data.polygons) > 200 and any(lay_flat(cp, size, hard) for hard in (60, 40, 25))
     if not flat:
         bpy.ops.object.mode_set(mode='EDIT')
         bpy.ops.mesh.select_all(action='SELECT')

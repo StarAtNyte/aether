@@ -61,6 +61,8 @@ Seen in the rooms made so far; look for each of them.
 - Fire as smooth tongues. Use thin layered sheets, glow mixed with transparency, over charred logs and embers.
 - The side the photo does not show left bare or black.
 - Clear glass objects vanish in the bake like window panes: give vases a tint in a Principled material.
+- Transparent BSDF bakes black where it is mixed with a surface (water in a bath, a tinted jar). Use Refraction instead, with
+  Transparent for shadow rays only, so what lies below stays lit.
 
 ## Light and shots
 
