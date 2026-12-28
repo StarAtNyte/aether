@@ -1,9 +1,9 @@
-"""Put a baked hall and its separate pieces into the world of the Rug Exhibition Hall, keeping its shop, guide and voices.
+"""Put a baked hall and its separate pieces into the world of the Rug Exhibition Hall, keeping its shop.
 
     python hall_world.py ROOM.json SHOTS.json META.json
 
 ROOM.json comes from tessellate_glb.py run with the hall's entities.json: room.glb and pieces/ID.glb lie beside it. The world
-keeps its own coordinates (the guide's stops stand where they stood); every piece keeps its entity id, name, tags and product.
+keeps its own coordinates (old links to a place still fit); every piece keeps its entity id, name, tags and product.
 """
 import json
 import os
@@ -63,8 +63,8 @@ world['opening'] = {k: first[k] for k in ('position', 'target', 'fov')}
 world['description'] = about['description']
 world['environment'] = json.load(open(f'{pub}/worlds/sage-hotel-bedroom.json'))['world']['environment']  # as every baked room
 world['tests'] = []
+world.pop('guide', None)
 cam = room['camera']
 world['player'] |= {'spawn': [first['position'][0], 0.05, first['position'][2]], 'yaw': cam['yaw'], 'moveSpeed': 2.8}
 json.dump(doc, open(file, 'w'), indent=1)
-missing = [s if isinstance(s, str) else s['at'] for s in world['guide']['tour'] if (s if isinstance(s, str) else s['at']) not in entities]
-print(len(entities), 'entities,', sum('product' in e for e in entities.values()), 'products; tour stops missing:', missing)
+print(len(entities), 'entities,', sum('product' in e for e in entities.values()), 'products')

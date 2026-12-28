@@ -1,9 +1,8 @@
 /**
  * The showroom guide's tour model (player/guide/brain.ts `tourStops` and friends): mixed stops (plain ids and authored
  * `{ at, chapter, intro, title, say }`), chapters, the lines said and their recording keys, the length estimate; the
- * following view's trail (guide.ts `Trail`) and spring (explore.ts `smoothDamp`); and the Rug Exhibition Hall's tour.
+ * following view's trail (guide.ts `Trail`) and spring (explore.ts `smoothDamp`).
  */
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WorldDoc } from '@aether/core';
 import { catalogue, FIXED_LINES, greetingFor, guideLines, products, speechSeconds, stopLine, talkLine, TOUR_END_SAVED, tourMinutes, tourStops } from '../src/player/guide/brain';
@@ -128,39 +127,5 @@ describe('the following view', () => {
     }
     expect(max).toBeLessThanOrEqual(10 + 1e-9);
     expect(x).toBeCloseTo(10, 2);
-  });
-});
-
-describe('the Rug Exhibition Hall', () => {
-  const file = JSON.parse(readFileSync(new URL('../public/templates/worlds/rug-exhibition-hall.json', import.meta.url), 'utf8')) as { world: unknown };
-  const w = WorldDoc.parse(file.world);
-  const ps = products(w);
-  const stops = tourStops(w, ps, w.guide?.tour);
-
-  it('tours the whole building in chapters, every design shown, ending at the Kashan', () => {
-    expect(stops.length).toBeGreaterThanOrEqual(15);
-    expect(stops.length).toBeLessThanOrEqual(20);
-    expect(stops.length).toBe(w.guide?.tour?.length);
-    expect(stops[0]?.id).toBe('gallery-reception');
-    expect(stops[stops.length - 1]?.id).toBe('wall-rug-feature');
-    expect(stops.some((s) => s.id === 'loom-sculpture')).toBe(true);
-    const shown = new Set(stops.map((s) => s.product?.name).filter(Boolean));
-    for (const item of catalogue(ps)) expect(shown).toContain(item.name);
-    // Every chapter opens with an intro.
-    const chapters = [...new Set(stops.map((s) => s.chapter))];
-    expect(chapters.length).toBeGreaterThanOrEqual(6);
-    for (const c of chapters) expect(stops.find((s) => s.chapter === c)?.intro).toBeTruthy();
-    const m = tourMinutes(stops, w.player.spawn);
-    expect(m).toBeGreaterThanOrEqual(5);
-    expect(m).toBeLessThanOrEqual(12);
-  });
-
-  it('speaks plain lines: short, no emoji or dashes', () => {
-    for (const [i, s] of stops.entries())
-      for (const line of [s.intro, stopLine(stops, i)].filter((x): x is string => !!x)) {
-        expect(line.length).toBeLessThanOrEqual(300);
-        expect(line).not.toMatch(/[—–]|\p{Extended_Pictographic}/u);
-        expect((line.match(/[.!?](\s|$)/g) ?? []).length).toBeLessThanOrEqual(4);
-      }
   });
 });

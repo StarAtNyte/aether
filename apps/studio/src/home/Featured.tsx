@@ -17,8 +17,7 @@ const TIME_OF_DAY: ReadonlySet<string> = new Set(['casa-patio', 'skyline-penthou
 const LEAD_STILL: ReadonlySet<string> = new Set(['cloudwatch-harbour']);
 
 /** "Walkthrough · time of day", "Story film", "Game", "City · drone tour", "Scene · orbit": what the player does with the world. */
-export function featuredMode(t: Pick<WorldTemplate, 'slug' | 'kind'> & { virtualTour?: boolean; play?: unknown }): string {
-  if (t.virtualTour) return 'Virtual tour · AI guide';
+export function featuredMode(t: Pick<WorldTemplate, 'slug' | 'kind'> & { play?: unknown }): string {
   if (t.play) return 'Game · sonar';
   const p = templatePublish(t.slug, t.kind);
   if (p.startMode === 'story') return 'Explore · story film';
@@ -28,8 +27,7 @@ export function featuredMode(t: Pick<WorldTemplate, 'slug' | 'kind'> & { virtual
 }
 
 /** The verb on a card's button. */
-export function featuredVerb(t: Pick<WorldTemplate, 'slug' | 'kind'> & { virtualTour?: boolean; play?: unknown }): string {
-  if (t.virtualTour) return 'Take the tour';
+export function featuredVerb(t: Pick<WorldTemplate, 'slug' | 'kind'> & { play?: unknown }): string {
   if (t.play) return 'Play';
   const p = templatePublish(t.slug, t.kind);
   return p.startMode === 'story' ? 'Explore' : p.startMode === 'play' ? 'Play' : p.startMode === 'walkthrough' ? 'Walk through' : 'Explore';
@@ -55,14 +53,13 @@ const FeaturedCard = memo(function FeaturedCard({ t, size, onRemix }: { t: World
         draggable={false}
         {...(lead ? { fetchPriority: 'high' as const } : {})}
       />
-      {(t.assetFree || t.virtualTour || t.multiplayer || t.play) && (
+      {(t.assetFree || t.multiplayer || t.play) && (
         <span className="fcard__tags">
           {t.assetFree && (
             <span className="fcard__free" title="Built from scratch: every object is shapes and generated code, no library models">
               Asset-free
             </span>
           )}
-          {t.virtualTour && <span className="fcard__free fcard__tour">Virtual tour</span>}
           {t.multiplayer && <span className="fcard__free fcard__mp">Multiplayer</span>}
           {t.play && <span className="fcard__free fcard__game">{t.play.tag}</span>}
         </span>

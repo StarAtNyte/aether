@@ -49,8 +49,6 @@ describe('the home Featured gallery', () => {
     expect(featuredMode({ slug: 'kestrel-outpost', kind: 'game' })).toBe('Game');
     expect(featuredMode({ slug: 'sanctuary-falls', kind: 'scene' })).toBe('Scene · orbit');
     expect(featuredVerb({ slug: 'cloudwatch-harbour', kind: 'story' })).toBe('Explore');
-    expect(featuredMode({ slug: 'rug-exhibition-hall', kind: 'architecture', virtualTour: true })).toBe('Virtual tour · AI guide');
-    expect(featuredVerb({ slug: 'rug-exhibition-hall', kind: 'architecture', virtualTour: true })).toBe('Take the tour');
   });
 
   it('renders one card per featured world: a link to the player and a Remix button outside it', () => {
@@ -61,10 +59,8 @@ describe('the home Featured gallery', () => {
       expect(html).toContain(`href="/play#t=${t.slug}"`);
       expect(html).toContain(`aria-label="Remix ${t.title}"`);
     }
-    // The Rug Hall virtual tour is marked as one; a card's tags sit in one row.
+    // A card's tags sit in one row.
     expect(html).toContain('fcard__tags');
-    expect(html).toContain('>Virtual tour<');
-    expect(html).toContain('Take the tour');
     // No interactive content inside a link.
     expect(html).not.toMatch(/<a[^>]*>[^<]*<button/);
   });

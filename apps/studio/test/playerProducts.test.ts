@@ -128,7 +128,10 @@ describe("Rug Exhibition Hall catalogue", () => {
     expect(v.ok).toBe(true);
     if (!v.ok) return;
     const rugs = Object.values(v.world.entities).filter(
-      (e) => e.shape.kind === "asset" && /\b(rug|runner)\b/i.test(e.name),
+      (e) =>
+        e.shape.kind === "model" &&
+        !e.tags.includes("scenery") &&
+        /\b(rug|runner)\b/i.test(e.name),
     );
     expect(rugs.length).toBeGreaterThan(20);
     for (const e of rugs) {

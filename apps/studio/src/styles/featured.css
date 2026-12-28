@@ -239,13 +239,6 @@
   white-space: nowrap;
 }
 
-/* "Virtual tour" (a showroom guide leads visitors round): the same mark, warm. */
-.fcard__tour {
-  border-color: oklch(85% 0.12 75 / 0.6);
-  background: oklch(32% 0.08 60 / 0.7);
-}
-
-
 /* "Sonar game" (a standalone game, not a world): the same mark, cool cyan. */
 .fcard__game {
   border-color: oklch(85% 0.12 205 / 0.6);

@@ -43,7 +43,7 @@ const OTHER_BOTS: Record<string, string> = {
   'desert-citadel': 'scene: an orbit showcase with no goal',
   'himalayan-valley': 'scene: an orbit showcase with no goal',
   'lisbon-hills': 'city: a street-level hero view and a drone tour, no goal',
-  'rug-exhibition-hall': 'guided virtual tour, no goal to win: walkthroughSpawn.test.ts walks it from the spawn on its real colliders, and guideTour.test.ts checks Ava\'s tour through every product',
+  'rug-exhibition-hall': 'gallery to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
   'sunlit-living-room': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
   'winter-library': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
   'golden-hour-kitchen': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
