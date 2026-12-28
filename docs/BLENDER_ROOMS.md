@@ -93,6 +93,7 @@ NO_PUSH=1 $T/publish_room.sh <id> $F/../web/room.glb $F/review.png $F/../prompt.
 | You see | Cause and remedy |
 | --- | --- |
 | Black glass or water | Transparent mixed with a surface. Run `fix_glass.py` and bake again |
+| Tumblers or bottles that look like metal, or are missing | Give their material the property `glass` (MODELLING.md) and bake again |
 | Dark specks on pleated, turned or hanging things | Their texture was cut into tiny pieces. Give them a flat UV layout of their own; the bake uses it |
 | Blurred small print or weave | Give the object the custom property `bake_px` (1024, 2048 or 4096) |
 | A lamp that stays dark at night, or night that looks like day | The light, the World or the glowing material has no `night` property |

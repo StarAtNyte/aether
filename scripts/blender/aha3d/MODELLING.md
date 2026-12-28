@@ -60,7 +60,9 @@ Seen in the rooms made so far; look for each of them.
 - Cloth corners that stand out as stiff cones; throws without thickness or separate fringe threads.
 - Fire as smooth tongues. Use thin layered sheets, glow mixed with transparency, over charred logs and embers.
 - The side the photo does not show left bare or black.
-- Clear glass objects vanish in the bake like window panes: give vases a tint in a Principled material.
+- Clear glass baked like any other object is a solid picture and looks like metal from the side. Give the material of tumblers,
+  carafes, bottles and bulbs the custom property `glass` = (r, g, b, opacity), linear: about 0.1 for clear glass, 0.3 for tinted,
+  0.7 for dark green. It is then seen through in the browser, with its own reflections by day and by night.
 - Transparent BSDF bakes black where it is mixed with a surface (water in a bath, a tinted jar). Use Refraction instead, with
   Transparent for shadow rays only, so what lies below stays lit; `fix_glass.py` converts a scene.
   Keep that Refraction at an IOR of 1: a bent picture is frozen into the texture and makes a clear tumbler look like metal.

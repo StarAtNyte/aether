@@ -28,7 +28,13 @@ for mat in bpy.data.materials:
         continue
     source = lambda name: bsdf.inputs[name].links[0].from_socket if bsdf.inputs[name].links else None
     glow = nt.nodes.new('ShaderNodeEmission')
-    nt.links.new(glow.outputs[0], next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL').inputs[0])
+    shown = glow
+    if source('Alpha'):  # glass and flames
+        shown, clear = nt.nodes.new('ShaderNodeMixShader'), nt.nodes.new('ShaderNodeBsdfTransparent')
+        nt.links.new(source('Alpha'), shown.inputs[0])
+        nt.links.new(clear.outputs[0], shown.inputs[1])
+        nt.links.new(glow.outputs[0], shown.inputs[2])
+    nt.links.new(shown.outputs[0], next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL').inputs[0])
     surfaces.append((nt, glow, {'day': source('Base Color'), 'night': source('Emission Color')}))
 
 camera = bpy.data.objects.new('shot', bpy.data.cameras.new('shot'))

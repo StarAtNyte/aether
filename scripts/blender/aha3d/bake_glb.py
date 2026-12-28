@@ -165,6 +165,46 @@ def bake_glow(cp, img, mats, size):
     return a if found[0][4] == 1 else 1 - a
 
 
+def glass_surface(ob, mats):
+    """Glass that is seen through in the browser too. A material's property `glass` = (r, g, b, opacity): its copy is a
+    glossy surface of that tint, laid over what stands behind it. The copy must not shade the room as a solid would."""
+    for m in mats:
+        nt, tint = m.node_tree, tuple(m['glass'])[:3]
+        bsdf = nt.nodes.new('ShaderNodeBsdfPrincipled')
+        bsdf.inputs['Base Color'].default_value = (*tint, 1)
+        bsdf.inputs['Roughness'].default_value = 0.04
+        nt.links.new(bsdf.outputs[0], next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output).inputs['Surface'])
+    for k in ('visible_diffuse', 'visible_glossy', 'visible_transmission', 'visible_shadow'):
+        setattr(ob, k, False)
+
+
+def bake_opacity(cp, img, mats, size):
+    """How opaque each texel of a see-through glass is: rims, shoulders and the base, seen edge on, show more than the wall."""
+    bpy.ops.object.select_all(action='DESELECT')
+    cp.select_set(True)
+    bpy.context.view_layer.objects.active = cp
+    back = []
+    for m in mats:
+        nt = m.node_tree
+        out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output)
+        back.append((nt, out.inputs['Surface'].links[0].from_socket, out))
+        geo, split, up, ramp, em = (nt.nodes.new('ShaderNode' + k) for k in ('NewGeometry', 'SeparateXYZ', 'Math', 'MapRange', 'Emission'))
+        up.operation = 'ABSOLUTE'
+        nt.links.new(geo.outputs['Normal'], split.inputs[0])
+        nt.links.new(split.outputs['Z'], up.inputs[0])
+        nt.links.new(up.outputs[0], ramp.inputs['Value'])
+        ramp.inputs['From Min'].default_value, ramp.inputs['From Max'].default_value = 0.3, 1.0
+        ramp.inputs['To Min'].default_value, ramp.inputs['To Max'].default_value = m['glass'][3], min(1, m['glass'][3] * 3)
+        nt.links.new(ramp.outputs[0], em.inputs['Color'])
+        nt.links.new(em.outputs[0], out.inputs['Surface'])
+    bpy.ops.object.bake(type='EMIT', use_clear=True)
+    for nt, surface, out in back:
+        nt.links.new(surface, out.inputs['Surface'])
+    a = np.empty(size * size * 4, np.float32)
+    img.pixels.foreach_get(a)
+    return fill_gaps(a.reshape(size, size, 4)[:, :, :3])[:, :, 0].ravel().clip(0, 1)
+
+
 def clear_glass(mat):
     """True for a window pane's material: nothing but transparency and a reflection."""
     kinds = {n.type for n in (mat.node_tree.nodes if mat and mat.node_tree else ())}
@@ -237,7 +277,8 @@ for ob in sources:
     mesh = bpy.data.meshes.new_from_object(ob.evaluated_get(depsgraph), preserve_all_data_layers=True, depsgraph=depsgraph)
     if not mesh.polygons:
         continue
-    if mesh.materials and all(clear_glass(m) for m in mesh.materials):
+    glass = mesh.materials and all(m and 'glass' in m for m in mesh.materials)
+    if mesh.materials and not glass and all(clear_glass(m) for m in mesh.materials):
         print('BAKE: left out clear glass', ob.name, flush=True)  # what is behind it shows instead
         continue
     mesh = cap_triangles(mesh)
@@ -272,6 +313,8 @@ for ob in sources:
         m.node_tree.nodes.active = node
         mesh.materials[i] = m
         temp.append(m)
+    if glass:
+        glass_surface(cp, temp)
     jobs.append((cp, img, temp, size))
 
 def uv_areas(me):
@@ -417,6 +460,8 @@ print(f'BAKE: prepared {len(jobs)} copies in {time.time() - t0:.0f}s', flush=Tru
 for ob in sources:
     ob.hide_render = True
 
+opacities = {cp.name: bake_opacity(cp, img, temp, size) for cp, img, temp, size in jobs if all('glass' in m for m in temp)}
+
 # 2. bake in batches
 for b in range(0, len(jobs), BATCH):
     batch = jobs[b:b + BATCH]
@@ -498,7 +543,8 @@ def bake_colours():
     return out
 
 
-alphas = {cp.name: bake_glow(cp, img, temp, size) for cp, img, temp, size in jobs if all(glow_mix(m) for m in temp)}
+flames = {cp.name: bake_glow(cp, img, temp, size) for cp, img, temp, size in jobs if all(glow_mix(m) for m in temp)}
+alphas = flames | opacities
 
 # A bake that ran out of GPU memory leaves its images black without raising.
 black = 0
@@ -666,7 +712,7 @@ kept = []
 for k, (cp, img, temp, size) in enumerate(jobs):
     kept.append(cp)
     png = to_texture(f'{k:05d}', days.pop(cp.name), colours[cp.name], alphas.get(cp.name))
-    dark = png if cp.name in alphas else to_texture(f'{k:05d}_night', nights.pop(cp.name), colours[cp.name]) if cp.name in nights else None  # a flame burns alike day and night
+    dark = png if cp.name in flames else to_texture(f'{k:05d}_night', nights.pop(cp.name), colours[cp.name]) if cp.name in nights else None  # a flame burns alike day and night
     bpy.data.images.remove(img)
     final = bpy.data.materials.new(cp.name + '_mat')
     final.use_nodes = True
