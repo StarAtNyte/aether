@@ -78,11 +78,37 @@ shard, shards = (int(v) for v in os.environ.get('BAKE_SHARD', '0/1').split('/'))
 sources = sorted(sources, key=lambda ob: ob.name)[shard::shards]
 print(f'BAKE: {len(sources)} objects (shard {shard}/{shards})', flush=True)
 
-def face_outward(mesh):
-    """Turn a mesh's closed parts that face inward outward: a render hides them, a bake records the dark inside."""
+def volume(part, o):
+    """Signed volume of the faces seen from `o`: negative when they point inward."""
+    vol = 0.0
+    for f in part:
+        c = [v.co - o for v in f.verts]
+        vol += sum(c[0].dot(c[i].cross(c[i + 1])) for i in range(1, len(c) - 1)) / 6
+    return vol
+
+
+def faces_wall(part, world):
+    """True when an open shell, such as a brick without a back, is inside out: it bulges away from its normals, and they look
+    into what it lies on while the room is behind."""
+    rim = [e.verts[0].co for f in part for e in f.edges if e.is_boundary]
+    if volume(part, sum(rim, mathutils.Vector()) / len(rim)) > -0.01 * sum(f.calc_area() for f in part) ** 1.5:
+        return False
+    turn = world.to_3x3().inverted_safe().transposed()
+    wrong = right = 0.0
+    for f in sorted(part, key=lambda f: -f.calc_area())[:100]:
+        at, out, area = world @ f.calc_center_median(), (turn @ f.normal).normalized(), f.calc_area()
+        front, back = (scene.ray_cast(depsgraph, at + d * 0.0005, d, distance=0.25) for d in (out, -out))
+        close = lambda hit: hit[0] and (hit[1] - at).length < 0.05
+        wrong += area * bool(close(front) and not back[0])
+        right += area * bool(close(back) and not front[0])
+    return wrong > 2 * right
+
+
+def face_outward(mesh, world):
+    """Turn a mesh's parts that face inward outward: a render hides them, a bake records the dark inside."""
     bm = bmesh.new()
     bm.from_mesh(mesh)
-    inward, seen = [], set()
+    inward, seen, opened = [], set(), 0
     for first in bm.faces:
         if first in seen:
             continue
@@ -95,19 +121,17 @@ def face_outward(mesh):
                 seen.add(g)
                 stack.append(g)
         if any(e.is_boundary for f in part for e in f.edges):
+            if faces_wall(part, world):
+                inward += part
+                opened += len(part)
             continue
-        # signed volume: negative when the part's faces point inward
-        o = first.verts[0].co.copy()
-        vol = 0.0
-        for f in part:
-            c = [v.co - o for v in f.verts]
-            vol += sum(c[0].dot(c[i].cross(c[i + 1])) for i in range(1, len(c) - 1))
-        if vol < 0:
+        if volume(part, first.verts[0].co.copy()) < 0:
             inward += part
     if inward:
         bmesh.ops.reverse_faces(bm, faces=inward)
         bm.to_mesh(mesh)
     bm.free()
+    return opened
 
 
 def cap_triangles(mesh):
@@ -284,7 +308,9 @@ for ob in sources:
         print('BAKE: left out clear glass', ob.name, flush=True)  # what is behind it shows instead
         continue
     mesh = cap_triangles(mesh)
-    face_outward(mesh)
+    turned = face_outward(mesh, ob.matrix_world)
+    if turned:
+        print(f'BAKE: turned {turned} faces of open parts outward on {ob.name}', flush=True)
     cp = bpy.data.objects.new(ob.name + '_baked', mesh)
     cp.matrix_world = ob.matrix_world.copy()
     if 'bake_px' in ob:

@@ -116,6 +116,7 @@ NO_PUSH=1 $T/publish_room.sh <id> $F/../web/room.glb $F/review.png $F/../prompt.
 | --- | --- |
 | Black glass or water | Transparent mixed with a surface. Run `fix_glass.py` and bake again |
 | The page needs too much memory, or a large hall loads slowly | `shrink_textures.py RULES.json room.glb` cuts textures to the size a visitor can see; stay under about 3 GB on the graphics card |
+| Bricks, tiles or mouldings that bake black | They have no backs and their normals point into the wall. The bake turns such parts round and prints `BAKE: turned`; if one is missed, recalculate its normals in Blender |
 | Tumblers or bottles that look like metal, or are missing | Give their material the property `glass` (MODELLING.md) and bake again |
 | Dark specks on pleated, turned or hanging things | Their texture was cut into tiny pieces. Give them a flat UV layout of their own; the bake uses it |
 | A thin dark line across a rug or cloth | Its hem was unwrapped over its own pattern. `mend_textures.py '^rug' room.glb` repaints such places; name only the objects that show it |
