@@ -61,6 +61,13 @@ for ob in meshes:
         ob.data.color_attributes.remove(ob.data.color_attributes[0])
     ob['spread'] = max(ob.dimensions) / len(ob.data.polygons)
 
+# a garden is seen through a window only: 1024 px a piece is enough
+for ob in meshes:
+    if ob.name.lower().startswith('garden'):
+        for n in ob.active_material.node_tree.nodes:
+            if n.type == 'TEX_IMAGE' and n.image and n.image.size[0] > 1024:
+                n.image.scale(1024, 1024)
+
 # 2. centre, floor at z = 0 (Blender z up)
 def world_corners(ob):
     return [ob.matrix_world @ Vector(c) for c in ob.bound_box]
@@ -107,7 +114,7 @@ def export(objects, path):
     for o in objects:
         o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, use_active_scene=True, export_cameras=True,
-                              export_lights=False, export_normals=False, export_image_format='JPEG', export_jpeg_quality=90)
+                              export_lights=False, export_normals=False, export_image_format='WEBP', export_image_quality=88)
     with open(path, 'rb') as f:
         data = f.read()
     jlen = struct.unpack_from('<I', data, 12)[0]
