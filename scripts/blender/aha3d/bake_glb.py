@@ -13,9 +13,11 @@ each and are exported with the scene camera. The source .blend is never saved.
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
+import zlib
 
 import bmesh
 import bpy
@@ -460,22 +462,56 @@ print(f'BAKE: prepared {len(jobs)} copies in {time.time() - t0:.0f}s', flush=Tru
 for ob in sources:
     ob.hide_render = True
 
+# Every bake goes to disk batch by batch and leaves memory: a run that was cut off goes on from there, and a large room fits.
+# The name holds what the picture depends on, so another layout, size or sample count is not taken for this one.
+SAVED = os.path.splitext(OUT)[0] + '_saved'
+os.makedirs(SAVED, exist_ok=True)
+
+
+def saved(what, k):
+    cp, _, _, size = jobs[k]
+    uv = np.empty(len(cp.data.loops) * 2, np.float32)
+    cp.data.uv_layers['BakeUV'].data.foreach_get('uv', uv)
+    key = zlib.crc32(cp.name.encode(), zlib.crc32(uv.round(4).tobytes()))
+    return os.path.join(SAVED, f'{what}_{k:05d}_{size}_{SAMPLES}_{key:08x}.npy')
+
+
+def save(what, k):
+    """Write object k's bake image (scene-linear, half floats) and free its memory."""
+    _, img, _, size = jobs[k]
+    a = np.empty(size * size * 4, np.float32)
+    img.pixels.foreach_get(a)
+    path = saved(what, k)
+    with open(path + '.tmp', 'wb') as f:
+        np.save(f, a.reshape(size, size, 4)[:, :, :3].astype(np.float16))
+    os.replace(path + '.tmp', path)
+    img.buffers_free()
+    img.generated_width = img.generated_height = size  # it comes back blank, and at its first size if it was scaled
+
+
+def bake_all(what, step=BATCH, **kind):
+    """Bake every copy that is not saved yet, in the light the scene has now or its bare colour."""
+    todo = [k for k in range(len(jobs)) if not os.path.exists(saved(what, k))]
+    if len(todo) < len(jobs):
+        print(f'BAKE: {what} {len(jobs) - len(todo)}/{len(jobs)} kept from the last run', flush=True)
+    for b in range(0, len(todo), step):
+        bpy.ops.object.select_all(action='DESELECT')
+        for k in todo[b:b + step]:
+            jobs[k][0].select_set(True)
+        bpy.context.view_layer.objects.active = jobs[todo[b]][0]
+        bpy.ops.object.bake(use_clear=True, **kind)
+        for k in todo[b:b + step]:
+            save(what, k)
+        print(f'BAKE: {what} {len(jobs) - len(todo) + min(b + step, len(todo))}/{len(jobs)} at {time.time() - t0:.0f}s', flush=True)
+
+
+LIT = dict(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'})
 opacities = {cp.name: bake_opacity(cp, img, temp, size) for cp, img, temp, size in jobs if all('glass' in m for m in temp)}
 
 # 2. bake in batches
-for b in range(0, len(jobs), BATCH):
-    batch = jobs[b:b + BATCH]
-    bpy.ops.object.select_all(action='DESELECT')
-    for cp, *_ in batch:
-        cp.select_set(True)
-    bpy.context.view_layer.objects.active = batch[0][0]
-    if not NIGHT_ONLY:
-        bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'}, use_clear=True)
-    print(f'BAKE: baked {min(b + BATCH, len(jobs))}/{len(jobs)} at {time.time() - t0:.0f}s', flush=True)
-    if os.environ.get('BAKE_DEBUG'):
-        for cp, img, _, size in batch:
-            a = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(a)
-            print("DBGMAX", cp.name, size, 'nan', int(np.isnan(a).sum()), 'mean', a.reshape(-1, 4)[:, :3].mean(0).round(3).tolist(), round(float((a.reshape(-1, 4)[:, :3].max(1) > 0).mean()), 3), len(cp.data.polygons), flush=True)
+if not NIGHT_ONLY:
+    bake_all('day', **LIT)
+
 
 def night():
     """Switch the scene to night: multiply every light, World and glow by its `night` property. False when none has one."""
@@ -508,23 +544,6 @@ def night():
     return found
 
 
-def bake_all(what, step=BATCH, **kind):
-    """Bake every copy again, with the night's light or its bare colour: {copy name: scene-linear (size, size, 3)}."""
-    out = {}
-    for b in range(0, len(jobs), step):
-        bpy.ops.object.select_all(action='DESELECT')
-        for cp, *_ in jobs[b:b + step]:
-            cp.select_set(True)
-        bpy.context.view_layer.objects.active = jobs[b][0]
-        bpy.ops.object.bake(use_clear=True, **kind)
-        print(f'BAKE: {what} {min(b + step, len(jobs))}/{len(jobs)} at {time.time() - t0:.0f}s', flush=True)
-    for cp, img, _, size in jobs:
-        a = np.empty(size * size * 4, np.float32)
-        img.pixels.foreach_get(a)
-        out[cp.name] = a.reshape(size, size, 4)[:, :, :3].astype(np.float16)
-    return out
-
-
 def bake_colours():
     """The bare colour of every copy, in a scene that holds only the copies: Cycles loads the whole scene for each object."""
     bare = bpy.data.scenes.new('colours')
@@ -537,23 +556,22 @@ def bake_colours():
     for cp, *_ in jobs:
         bare.collection.objects.link(cp)
     bpy.context.window.scene = bare
-    out = bake_all('colour', step=len(jobs), type='DIFFUSE', pass_filter={'COLOR'})
+    bake_all('colour', type='DIFFUSE', pass_filter={'COLOR'})
     bpy.context.window.scene = scene
     bpy.data.scenes.remove(bare)
-    return out
 
 
 flames = {cp.name: bake_glow(cp, img, temp, size) for cp, img, temp, size in jobs if all(glow_mix(m) for m in temp)}
 alphas = flames | opacities
+for k, (cp, *_) in enumerate(jobs):
+    if cp.name in flames:
+        save('day', k)
 
 # A bake that ran out of GPU memory leaves its images black without raising.
-black = 0
-for cp, img, _, size in jobs:
-    a = np.empty(size * size * 4, np.float32)
-    img.pixels.foreach_get(a)
-    black += not (a.reshape(-1, 4)[:, :3] > 0).any()
+black = 0 if NIGHT_ONLY else sum(not (np.load(saved('day', k)) > 0).any() for k in range(len(jobs)))
 print(f'BAKE: {black}/{len(jobs)} textures fully black', flush=True)
-if black > len(jobs) * 0.3 and not NIGHT_ONLY:
+if black > len(jobs) * 0.3:
+    shutil.rmtree(SAVED)
     raise SystemExit('BAKE: most textures are black (out of GPU memory?), nothing written')
 
 # 3. sample the scene's colour management (exposure, white balance, AgX / Filmic / Standard) into a 3D table
@@ -698,21 +716,18 @@ def to_texture(name, rgb, colour, alpha=None):
     return png
 
 
-days = {}
-for cp, img, _, size in jobs:
-    a = np.empty(size * size * 4, np.float32)
-    img.pixels.foreach_get(a)
-    days[cp.name] = a.reshape(size, size, 4)[:, :, :3].astype(np.float16)
 scene_day = backdrop('world') if shard == 0 and scene.world else None
-colours = bake_colours()
+bake_colours()
 night_found = night()
-nights = bake_all('night', type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'}) if night_found else {}
+if night_found:
+    bake_all('night', **LIT)
 
 kept = []
 for k, (cp, img, temp, size) in enumerate(jobs):
     kept.append(cp)
-    png = to_texture(f'{k:05d}', days.pop(cp.name), colours[cp.name], alphas.get(cp.name))
-    dark = png if cp.name in flames else to_texture(f'{k:05d}_night', nights.pop(cp.name), colours[cp.name]) if cp.name in nights else None  # a flame burns alike day and night
+    day, colour, late = (np.load(f) if os.path.exists(f) else None for f in (saved(what, k) for what in ('day', 'colour', 'night')))
+    png = to_texture(f'{k:05d}', np.zeros_like(colour) if day is None else day, colour, alphas.get(cp.name))
+    dark = png if cp.name in flames else to_texture(f'{k:05d}_night', late, colour) if night_found else None  # a flame burns alike day and night
     bpy.data.images.remove(img)
     final = bpy.data.materials.new(cp.name + '_mat')
     final.use_nodes = True
@@ -755,3 +770,5 @@ bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True,
                           export_lights=False, export_apply=True, export_image_format='JPEG',
                           export_jpeg_quality=85)
 print(f'BAKE: wrote {OUT} camera {cam.name if cam else None} in {time.time() - t0:.0f}s', flush=True)
+shutil.rmtree(SAVED)
+shutil.rmtree(TMP)

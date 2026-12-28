@@ -100,7 +100,7 @@ NO_PUSH=1 $T/publish_room.sh <id> $F/../web/room.glb $F/review.png $F/../prompt.
 | A lamp that stays dark at night, or night that looks like day | The light, the World or the glowing material has no `night` property |
 | Only the night is wrong | Correct the scene and save it as `source.blend` in the old bake's folder, then `NIGHT_OF=old bake_room.sh new` bakes the night alone. Only for changes of light: moved or new objects need a full bake |
 | A hard line of light across the ceiling | An invisible area light in mid-room. Remove it; use windows and lamps |
-| Blender disappears, or the computer runs out of memory | Too many processes. Close other Blender windows and run the same command again with `BAKE_JOBS=1`: finished parts are kept. For a very large scene also set `BAKE_PARTS=8` from the start |
+| Blender disappears, or the computer runs out of memory | Too many processes. Close other Blender windows and run the same command again with `BAKE_JOBS=1`: it goes on from the last saved batch. For a very large scene also set `BAKE_PARTS=8` from the start |
 | The bake stops when you close the terminal | Start it with `systemd-run --user` or in tmux |
 
 Everything the rooms so far have taught is in [MODELLING.md](../scripts/blender/aha3d/MODELLING.md). Add to it when a room teaches

@@ -6,9 +6,9 @@
 #
 # ENTITIES.json names objects that stay separate in the world (tessellate_glb.py). NIGHT_OF keeps the day of OLD_DIR and is
 # for a fault that shows only at night. A bake is mostly per-object setup on one CPU thread, so it is cut into BAKE_PARTS
-# parts, baked by as many Blender processes at once as the free GPU memory, RAM and BAKE_JOBS allow. A process keeps all its
-# textures in RAM until its part is written: more parts need less. Run the same command again after a failure and only the
-# missing parts are baked. One bake runs at a time.
+# parts, baked by as many Blender processes at once as the free GPU memory, RAM and BAKE_JOBS allow. Every
+# BAKE_BATCH objects the textures are saved in OUT_DIR/unfinished: run the same command again after a failure and it goes on
+# from there. One bake runs at a time.
 # BAKE_DENSITY (texels per metre, 400), BAKE_SAMPLES (400), BAKE_BATCH (objects per call, 40), BAKE_PARTS (4), BAKE_JOBS (at most, 6).
 set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/settings.sh"
@@ -24,7 +24,7 @@ n=$(( (gpu - 500) / 2500 )); m=$(( (ram - 4000) / 10000 ))  # a quarter of a lar
 [ "$m" -lt "$n" ] && n=$m; [ "$n" -gt "${BAKE_JOBS:-6}" ] && n=${BAKE_JOBS:-6}; [ "$n" -lt 1 ] && n=1
 parts=${BAKE_PARTS:-4}
 log "baking $scene in $parts parts, $n at a time"
-cmp -s "$scene" "$out/source.blend" || { rm -f "$out"/part_*.glb "$out"/night_*.glb; cp "$scene" "$out/source.blend"; }  # another scene: start again
+cmp -s "$scene" "$out/source.blend" || { rm -rf "$out"/part_*.glb "$out"/night_*.glb "$out/unfinished"; cp "$scene" "$out/source.blend"; }  # another scene: start again
 bake_part() {
   local file="$out/${name}_$1.glb"
   [ -s "$file" ] && return
@@ -38,10 +38,10 @@ for ((i = 0; i < parts; i++)); do
   bake_part "$i" &
 done
 wait
-rm -rf "$out/unfinished"
 for ((i = 0; i < parts; i++)); do
   [ -s "$out/${name}_$i.glb" ] || { log "part $i failed, see $out/bake_$i.log; run the same command again, after running out of memory with BAKE_JOBS=1"; exit 1; }
 done
+rm -rf "$out/unfinished"
 flock -u 8
 if [ -n "${NIGHT_OF:-}" ]; then
   for old in "$NIGHT_OF"/part_*.glb; do "$PY" "$here/merge_night.py" "$old" "$out/$(basename "$old")" "$out"/night_*.glb; done
