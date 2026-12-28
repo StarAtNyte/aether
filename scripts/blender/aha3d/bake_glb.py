@@ -154,6 +154,8 @@ def bake_glow(cp, img, mats, size):
             em.inputs['Color'].default_value = (fac.default_value,) * 3 + (1,)
         nt.links.new(em.outputs[0], out.inputs['Surface'])
     bpy.ops.object.bake(type='EMIT', use_clear=True)
+    for m, out, mix, glow, k in found:  # the flame lights the night bake too
+        m.node_tree.links.new(mix.outputs[0], out.inputs['Surface'])
     a = np.empty(size * size * 4, np.float32)
     img.pixels.foreach_get(a)
     img.pixels.foreach_set(colour)
@@ -242,6 +244,8 @@ for ob in sources:
     cp.matrix_world = ob.matrix_world.copy()
     if 'bake_px' in ob:
         cp['bake_px'] = ob['bake_px']
+    for k in ('visible_camera', 'visible_diffuse', 'visible_glossy', 'visible_transmission', 'visible_shadow'):
+        setattr(cp, k, getattr(ob, k))  # a bulb's glass that casts no shadow must not start to block its lamp
     out_col.objects.link(cp)
     sx, sy, sz = ob.matrix_world.to_scale()
     area = sum(p.area for p in mesh.polygons) * abs(sx * sy * sz) ** (2 / 3)
@@ -627,7 +631,7 @@ kept = []
 for k, (cp, img, temp, size) in enumerate(jobs):
     kept.append(cp)
     png = to_texture(f'{k:05d}', days.pop(cp.name), colours[cp.name], alphas.get(cp.name))
-    dark = to_texture(f'{k:05d}_night', nights.pop(cp.name), colours[cp.name]) if cp.name in nights else None
+    dark = png if cp.name in alphas else to_texture(f'{k:05d}_night', nights.pop(cp.name), colours[cp.name]) if cp.name in nights else None  # a flame burns alike day and night
     bpy.data.images.remove(img)
     final = bpy.data.materials.new(cp.name + '_mat')
     final.use_nodes = True
