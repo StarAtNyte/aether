@@ -482,7 +482,7 @@ function signedPositive(poly: readonly P2[]): boolean {
  * Tube along a 3D polyline with radius `r` (parallel-transport frames,
  * `seg` sides). Used for handrails, chair frames and lamp arms.
  */
-export function tube(path: readonly (readonly [number, number, number])[], r: number, seg = 10): Geom {
+export function tube(path: readonly (readonly [number, number, number])[], radius: number | readonly number[], seg = 10): Geom {
   const g = new Geom();
   const m = path.length;
   if (m < 2) return g;
@@ -515,6 +515,7 @@ export function tube(path: readonly (readonly [number, number, number])[], r: nu
       along += Math.hypot((b[0] as number) - (a[0] as number), (b[1] as number) - (a[1] as number), (b[2] as number) - (a[2] as number));
     }
     const c = path[j] as readonly number[];
+    const r = typeof radius === 'number' ? radius : (radius[j] as number);
     for (let k = 0; k <= n; k++) {
       const ang = (k / n) * Math.PI * 2;
       const cs = Math.cos(ang);

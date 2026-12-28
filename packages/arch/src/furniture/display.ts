@@ -7,6 +7,7 @@
 import { Geom, box, cylinder, lathe, roundedBox, sphere, tube } from '../mesh';
 import { PartSet } from '../parts';
 import type { P2 } from '../math2';
+import { SHRUB_TONES, growFlower, growGrass, growShrub } from './foliage';
 import { choice, color, flag, mat, num, seeded, type FurnitureDef } from './kit';
 import { bevelSlab } from './venue-kit';
 import { buildStyledColumn } from '../column-styles';
@@ -437,7 +438,7 @@ export const PLANTER: FurnitureDef = {
     const L = p.num('length');
     const rnd = seeded(seed * 747796405 + 11);
     const body = mat(p.str('finish'));
-    const foliage = new Geom();
+    const foliage: [Geom, Geom, Geom] = [new Geom(), new Geom(), new Geom()];
     const blooms = new Geom();
     // The soil lies under the rim of a trough, and just over the floor of a pot.
     const soil = v === 'trough' ? H - 0.04 : H * 0.9 + 0.004;
@@ -449,10 +450,18 @@ export const PLANTER: FurnitureDef = {
         const z = cz + (rnd() - 0.5) * rz;
         const r = 0.17 + rnd() * 0.08;
         if (kind === 'grass') {
-          for (let b = 0; b < 5; b++) foliage.merge(box(-0.006, 0, -0.006, 0.006, 0.4 + rnd() * 0.3, 0.006).rotateZ((rnd() - 0.5) * 30).rotateY(rnd() * 180).translate(x + (rnd() - 0.5) * 0.12, soil, z + (rnd() - 0.5) * 0.12));
+          for (let b = 0; b < 3; b++) growGrass(foliage[b === 0 ? 0 : 1], [x + (rnd() - 0.5) * 0.16, soil, z + (rnd() - 0.5) * 0.16], 0.4 + rnd() * 0.25, 14, rnd);
         } else {
-          foliage.merge(sphere(r, 9).scale(1, 0.85, 1).translate(x, H + r * 0.7, z));
-          if (kind === 'flowers') for (let b = 0; b < 4; b++) blooms.merge(sphere(0.035, 5).translate(x + (rnd() - 0.5) * r * 1.5, H + r * (0.9 + rnd() * 0.5), z + (rnd() - 0.5) * r * 1.5));
+          foliage[2].merge(sphere(r * 0.7, 7).scale(1, 0.85, 1).translate(x, H + r * 0.7, z));
+          growShrub(foliage, [x, H + r * 0.7, z], r, Math.round(Math.min(200, (kind === 'flowers' ? 420 : 540) / n)), rnd);
+          if (kind === 'flowers') {
+            for (let b = 0; b < 5; b++) {
+              const turn = b * 2.4 + rnd();
+              const up = 0.35 + rnd() * 0.6;
+              const out: [number, number, number] = [Math.cos(turn) * Math.sqrt(1 - up * up), up, Math.sin(turn) * Math.sqrt(1 - up * up)];
+              growFlower(blooms, [x + out[0] * r * 1.08, H + r * 0.7 + out[1] * r * 0.94, z + out[2] * r * 1.08], out, 0.03 + rnd() * 0.012);
+            }
+          }
         }
       }
     };
@@ -474,7 +483,10 @@ export const PLANTER: FurnitureDef = {
       grow(0, 0, R * 0.6, R * 0.6);
       set.boxMinMax(-R, 0, -R, R, H + 0.5, R);
     }
-    set.add(foliage, p.str('plants') === 'grass' ? { finish: 'foliage', color: '#b9b783' } : { finish: 'foliage', color: '#3f6f34' });
+    const tones = p.str('plants') === 'grass' ? ['#c6c08c', '#a9ab72', '#a9ab72'] : SHRUB_TONES;
+    foliage.forEach((g, k) => {
+      if (g.vertexCount > 0) set.add(g, { preset: 'leaf', color: tones[k] as string, roughness: 0.6 });
+    });
     if (blooms.vertexCount > 0) set.add(blooms, { finish: 'paint', color: p.color('bloom'), roughness: 0.6 });
     return set.build();
   },

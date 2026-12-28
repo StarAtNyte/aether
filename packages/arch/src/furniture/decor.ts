@@ -6,6 +6,7 @@
  */
 import { Geom, box, cylinder, extrude, lathe, roundedBox, sphere, tube } from '../mesh';
 import { PartSet } from '../parts';
+import { LEAF_TONES, growPotted } from './foliage';
 import { choice, color, flag, int, mat, num, roundedRect, seeded, type FurnitureDef, type ParamReader } from './kit';
 import type { P2 } from '../math2';
 import { BLIND, CURTAIN, PELMET } from './soft';
@@ -173,92 +174,18 @@ export const PLANT: FurnitureDef = {
     const potMat = p.str('pot') === 'terracotta' ? { finish: 'ceramic' as const, color: '#b5643f', roughness: 0.8 } : p.str('pot') === 'concrete' ? mat('concrete') : mat('ceramic', p.color('potColor'));
     set.add(pot, potMat);
     set.add(new Geom().flatPolygon(roundedRect(potR * 1.7, potR * 1.7, potR * 0.85 - 0.001, 8), potH - 0.035, true), { finish: 'gravel', color: '#5a4636' });
-    const rnd = seeded(seed * 747796405 + 3);
-    const leaves = new Geom();
-    const stems = new Geom();
     const species = p.str('species');
-    if (species === 'palm') {
-      // Arching fronds from the pot: a curved rib with paired narrow leaflets drooping on both sides.
-      const fronds = H < 0.9 ? 4 : 9;
-      for (let k = 0; k < fronds; k++) {
-        const a = (k / fronds) * Math.PI * 2 + rnd() * 0.5;
-        const reach = (H - potH) * (0.55 + rnd() * 0.3);
-        const rise = (H - potH) * (0.6 + rnd() * 0.35);
-        const rib: Array<[number, number, number]> = [];
-        const steps = 8;
-        for (let j = 0; j <= steps; j++) {
-          const t = j / steps;
-          rib.push([Math.cos(a) * reach * t * t * 0.9 + Math.cos(a) * 0.02, potH - 0.04 + rise * Math.sin(t * Math.PI * 0.62) * 0.95, Math.sin(a) * reach * t * t * 0.9 + Math.sin(a) * 0.02]);
-        }
-        stems.merge(tube(rib, 0.006, 5));
-        const len = Math.max(0.1, reach * 0.34);
-        for (let j = 2; j <= steps; j++) {
-          const at = rib[j] as [number, number, number];
-          const prev = rib[j - 1] as [number, number, number];
-          const droop = 55 + j * 3;
-          const dir = (Math.atan2(at[2] - prev[2], at[0] - prev[0]) * 180) / Math.PI;
-          for (const side of [-1, 1] as const) {
-            leaves.merge(leaf(0.028, len * (1 - (j / steps) * 0.45), 0.1).rotateZ(side * droop).rotateY(-dir + 90).translate(at[0], at[1], at[2]));
-          }
-        }
-      }
-    } else if (species === 'snake') {
-      const n = 9 + Math.floor(rnd() * 5);
-      for (let k = 0; k < n; k++) {
-        const a = rnd() * Math.PI * 2;
-        const lh = (H - potH) * (0.6 + rnd() * 0.4);
-        leaves.merge(leaf(0.06, lh, rnd() * 0.15).rotateZ((rnd() - 0.5) * 18).rotateY((a * 180) / Math.PI).translate(Math.cos(a) * potR * 0.4, potH - 0.04, Math.sin(a) * potR * 0.4));
-      }
-    } else {
-      const trunkTop = potH + (H - potH) * (species === 'olive' ? 0.45 : 0.25);
-      stems.merge(tube([[0, potH - 0.04, 0], [0.02, trunkTop * 0.7, 0.01], [-0.01, trunkTop, 0]], species === 'olive' ? 0.02 : 0.012, 8));
-      const n = species === 'olive' ? 160 : 34;
-      const crownR = species === 'olive' ? (H - potH) * 0.33 : (H - potH) * 0.28;
-      const crownC = species === 'olive' ? trunkTop + crownR * 0.9 : potH + (H - potH) * 0.62;
-      for (let k = 0; k < n; k++) {
-        const u = rnd() * 2 - 1;
-        const th = rnd() * Math.PI * 2;
-        const rr = crownR * Math.cbrt(rnd());
-        const x = Math.sqrt(1 - u * u) * Math.cos(th) * rr;
-        const z = Math.sqrt(1 - u * u) * Math.sin(th) * rr;
-        const y = crownC + u * rr * (species === 'fig' ? 1.6 : 0.8);
-        const size = species === 'olive' ? 0.08 : 0.24 + rnd() * 0.08;
-        const width = species === 'olive' ? 0.018 : size * 0.62;
-        leaves.merge(leaf(width, size, 0.2 + rnd() * 0.3).rotateX(-40 - rnd() * 50).rotateY(rnd() * 360).translate(x, y - size * 0.3, z));
-        if (species === 'fig') stems.merge(tube([[0, crownC - crownR * 0.8, 0], [x, y - size * 0.3, z]], 0.006, 5));
-      }
-    }
-    set.add(stems, { finish: 'walnut', color: '#6b5440' });
-    set.add(leaves, { preset: 'leaf', color: species === 'olive' ? '#7d8b5e' : species === 'snake' ? '#4f6b3a' : species === 'palm' ? '#4a7a35' : '#3f6b2f', roughness: 0.55 });
+    const grown = growPotted(species, potH - 0.035, H, potR, seeded(seed * 747796405 + 3));
+    const tones = LEAF_TONES[species] ?? (LEAF_TONES.fig as (typeof LEAF_TONES)[string]);
+    set.add(grown.stems, { finish: 'walnut', color: tones.wood });
+    grown.leaves.forEach((g, k) => {
+      if (g.vertexCount > 0) set.add(g, { preset: 'leaf', color: tones.leaves[k] as string, roughness: tones.roughness });
+    });
+    if (grown.margin.vertexCount > 0) set.add(grown.margin, { preset: 'leaf', color: '#b5b46a', roughness: tones.roughness });
     set.boxMinMax(-potR, 0, -potR, potR, potH, potR);
     return set.build();
   },
 };
-
-/** A double-sided leaf blade (ellipse-ish), base at the origin, pointing +Y, with a cupped midrib. */
-function leaf(w: number, h: number, cup: number): Geom {
-  const g = new Geom();
-  const rows = 6;
-  for (let j = 0; j <= rows; j++) {
-    const t = j / rows;
-    const half = (w / 2) * Math.sin(Math.PI * Math.min(1, t * 1.05)) + 0.002;
-    const y = h * t;
-    const bend = cup * 0.25 * h * t * t;
-    for (const s of [-1, 0, 1] as const) {
-      const z = bend + (s === 0 ? 0 : -cup * 0.15 * half);
-      g.vertex(s * half, y, z, 0, 0, 1, s * half, y);
-    }
-  }
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < 2; i++) {
-      const a = j * 3 + i;
-      g.i.push(a, a + 1, a + 4, a, a + 4, a + 3);
-    }
-  }
-  const back = g.clone().flip();
-  for (let k = 0; k < back.n.length; k++) back.n[k] = -(back.n[k] as number);
-  return g.merge(back);
-}
 
 /** Linear mix of two #rrggbb colours (t = 0 gives `a`). */
 function mixHex(a: string, b: string, t: number): string {
