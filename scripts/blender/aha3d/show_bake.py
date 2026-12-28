@@ -1,0 +1,48 @@
+"""Show a baked GLB from the room's shots, by day and by night, as the studio does (no lights, only the textures).
+
+blender -b --python show_bake.py -- BAKED.glb SHOTS.json OUT_DIR [NAME_REGEX]
+"""
+import json
+import math
+import os
+import re
+import sys
+
+import bpy
+from mathutils import Vector
+
+glb, shots, out, *rest = sys.argv[sys.argv.index('--') + 1:]
+pattern = re.compile(rest[0] if rest else '.')
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=os.path.abspath(glb))
+scene = bpy.context.scene
+scene.render.engine = 'BLENDER_EEVEE'
+scene.view_settings.view_transform = 'Standard'
+scene.render.resolution_x, scene.render.resolution_y = 960, 640
+
+surfaces = []
+for mat in bpy.data.materials:
+    nt = mat.node_tree
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None) if nt else None
+    if not bsdf:
+        continue
+    source = lambda name: bsdf.inputs[name].links[0].from_socket if bsdf.inputs[name].links else None
+    glow = nt.nodes.new('ShaderNodeEmission')
+    nt.links.new(glow.outputs[0], next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL').inputs[0])
+    surfaces.append((nt, glow, {'day': source('Base Color'), 'night': source('Emission Color')}))
+
+camera = bpy.data.objects.new('shot', bpy.data.cameras.new('shot'))
+scene.collection.objects.link(camera)
+scene.camera = camera
+camera.data.sensor_fit, camera.data.clip_start = 'VERTICAL', 0.02
+for time in ('day', 'night'):
+    for nt, glow, picture in surfaces:
+        if picture[time]:
+            nt.links.new(picture[time], glow.inputs[0])
+    for shot in json.load(open(shots)):
+        if pattern.search(shot['name']):
+            at, to = Vector(shot['position']), Vector(shot['target'])
+            camera.location, camera.rotation_euler = at, (to - at).to_track_quat('-Z', 'Y').to_euler()
+            camera.data.angle_y = math.radians(shot['fov'])
+            scene.render.filepath = os.path.join(os.path.abspath(out), f"{shot['name']}_{time}.png")
+            bpy.ops.render.render(write_still=True)

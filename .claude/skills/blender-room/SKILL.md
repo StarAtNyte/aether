@@ -25,6 +25,9 @@ into the public gallery: leave it out only when the user asked to publish that p
 It runs only on the user's own computer. `room.sh --check` lists what is missing. To install AHA-3D, follow
 `.agents/skills/aha3d-reconstruct/SKILL.md` in its checkout (`AHA3D_ROOT`); this workflow uses its Pi3X camera and depth step.
 
+Paths of this computer go in `scripts/blender/aha3d/local.env` (copy `local.env.example`). The guide for people, with every tool
+and a table of faults and remedies, is [docs/BLENDER_ROOMS.md](../../../docs/BLENDER_ROOMS.md).
+
 Settings: `ROOM_MODEL` (default `opus`, the newest Opus; pass any newer model's name), `ROOM_EFFORT`, `ROOM_ROUNDS`
 (most review rounds), `BAKE_DENSITY` (texels per metre), `BAKE_SAMPLES`, `BAKE_JOBS`.
 
@@ -36,8 +39,8 @@ Settings: `ROOM_MODEL` (default `opus`, the newest Opus; pass any newer model's 
 - To refine a published room: work on a copy of `runs/<id>/finish/authored.blend`, then remove `runs/<id>/web/room.glb` and
   run `room.sh` again. For a few objects only, bake just those (`BAKE_ONLY=<regex> BAKE_SHARD=0/1`, output
   `web/part_fix.glb`): in `tessellate_glb.py` a later part replaces the same objects of an earlier one.
-- Before a full bake, bake the risky parts small, by day and night (`BAKE_ONLY`: glass, lamps, flames, cloth, water), and compare
-  them with Blender's own render. Dark lamps, white flames and black glass show only there.
+- Before a full bake, bake the risky parts small with `bake_test.sh` (glass, lamps, flames, cloth, water) and compare them with
+  `shots.py`'s renders. Dark lamps, white flames and black glass show only there.
 - Two bake processes can take 20 GB of memory: bake one room at a time (`BAKE_JOBS=1` on a smaller computer), and start long
   bakes with `systemd-run --user`, so that a closed session does not stop them.
 - Before pushing, open the room in the studio and check: the opening view, Play (you stand on the floor and start inside),

@@ -15,11 +15,7 @@
 # Resumable: each finished step leaves its output and is skipped on a re-run.
 set -euo pipefail
 id="$1"; desc="${2:-}"
-here="$(cd "$(dirname "$0")" && pwd)"
-AHA3D_ROOT="${AHA3D_ROOT:-$HOME/Projects/Nitiz/aha-3d}"
-BLENDER="${BLENDER:-$HOME/opt/blender-5.2.5-linux-x64/blender}"
-AHA3D="${AHA3D:-$HOME/ssd/conda/envs/aha3d/bin/aha3d}"
-PY="${AHA3D_PYTHON:-$HOME/ssd/conda/envs/aha3d/bin/python}"
+. "$(cd "$(dirname "$0")" && pwd)/settings.sh"
 GPU_LOCK="${AHA3D_GPU_LOCK:-/tmp/aha3d-gpu.lock}"
 if [ "$id" = --check ]; then
   missing=()
@@ -67,32 +63,10 @@ if [ ! -s "$out/room.glb" ]; then
   log "$(tail -n 1 "$run/author.log")"
 fi
 
-# 4. Cycles bake and tessellation. A bake is mostly per-object setup on one CPU thread and holds ~2 GB of GPU memory, so
-#    it runs as several Blender processes, as many as the free GPU memory, RAM and BAKE_JOBS allow.
+# 4. the light, by day and by night, baked into the room's textures
 if [ ! -s "$out/room.glb" ]; then
-  exec 8>"$GPU_LOCK.bake"; flock 8  # one room's bake at a time, using the whole GPU
-  while gpu=$(gpu_free); [ "$gpu" -lt 3000 ]; do
-    log "waiting: the bake needs 3000 MB of free GPU memory ($gpu MB free)"; sleep 60
-  done
-  ram=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
-  n=$(( (gpu - 500) / 2500 )); m=$(( (ram - 4000) / 6000 )); [ "$m" -lt "$n" ] && n=$m
-  [ "$n" -gt "${BAKE_JOBS:-6}" ] && n=${BAKE_JOBS:-6}; [ "$n" -lt 1 ] && n=1
-  g=$n; [ "$n" -lt 3 ] && n=$((n + 1))  # little GPU memory free: one more process on the CPU
-  log "baking lighting in Cycles ($g GPU and $((n - g)) CPU processes)"
-  cp "$scene" "$out/source.blend"; rm -f "$out"/part_*.glb
-  pids=()
-  for ((i = 0; i < n; i++)); do
-    [ "$i" -lt "$g" ] && dev=GPU || dev=CPU
-    BAKE_DEVICE=$dev BAKE_SHARD=$i/$n CUDA_VISIBLE_DEVICES=$([ $dev = GPU ] && echo 0) nice -n 5 "$BLENDER" -b -t 24 "$out/source.blend" --python-exit-code 1 --python "$here/bake_glb.py" -- "$out/part_$i.glb" \
-      "${BAKE_DENSITY:-600}" "${BAKE_SAMPLES:-256}" "${BAKE_BATCH:-200}" > "$out/bake_$i.log" 2>&1 &
-    pids+=($!)
-  done
-  for p in "${pids[@]}"; do wait "$p"; done
-  for ((i = 0; i < n; i++)); do [ -s "$out/part_$i.glb" ]; done
-  if grep -liE "out of (GPU )?memory" "$out"/bake_*.log; then log "the bake ran out of GPU memory; run room.sh again"; false; fi
-  flock -u 8
-  log "tessellating"
-  "$BLENDER" -b --python-exit-code 1 --python "$here/tessellate_glb.py" -- "$out/part_*.glb" "$out/room.glb" 0.6 > "$out/tess.log" 2>&1
+  log "baking the light"
+  bash "$here/bake_room.sh" "$scene" "$out"
 fi
 
 # 5. into the studio, commit, push

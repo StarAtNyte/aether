@@ -15,9 +15,7 @@
 # Resumable: a finished round is not repeated.
 set -euo pipefail
 run="$(cd "$1" && pwd)"; photo="$(realpath "$2")"; pi3x="$(realpath "$3")"
-here="$(cd "$(dirname "$0")" && pwd)"
-BLENDER="${BLENDER:-$HOME/opt/blender-5.2.5-linux-x64/blender}"
-PY="${AHA3D_PYTHON:-$HOME/ssd/conda/envs/aha3d/bin/python}"
+. "$(cd "$(dirname "$0")" && pwd)/settings.sh"
 rounds="${ROOM_ROUNDS:-5}"
 fin="$run/finish"; mkdir -p "$fin/closeups"
 

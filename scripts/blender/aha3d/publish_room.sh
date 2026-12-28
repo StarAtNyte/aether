@@ -8,9 +8,7 @@
 # camera / bounds sidecar <room>.json next to it.
 set -euo pipefail
 id="$1"; glb="$2"; photo="$3"; promptf="$4"
-here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../.." && pwd)"
-BLENDER="${BLENDER:-$HOME/opt/blender-5.2.5-linux-x64/blender}"
-PY="${AHA3D_PYTHON:-$HOME/ssd/conda/envs/aha3d/bin/python}"
+. "$(cd "$(dirname "$0")" && pwd)/settings.sh"; repo="$(cd "$here/../../.." && pwd)"
 
 hour="${ROOM_HOUR:-}"  # a room that opens in the evening: its hour (19 to 24)
 case "$id" in

@@ -31,3 +31,6 @@ screenshots/
 # Cooked packages of published worlds (scripts/cook.ts): large binaries, hosted outside git
 /cooked/
 apps/studio/public/cooked/
+
+# This computer's Blender and AHA-3D paths
+scripts/blender/aha3d/local.env

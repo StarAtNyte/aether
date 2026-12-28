@@ -62,7 +62,9 @@ Seen in the rooms made so far; look for each of them.
 - The side the photo does not show left bare or black.
 - Clear glass objects vanish in the bake like window panes: give vases a tint in a Principled material.
 - Transparent BSDF bakes black where it is mixed with a surface (water in a bath, a tinted jar). Use Refraction instead, with
-  Transparent for shadow rays only, so what lies below stays lit.
+  Transparent for shadow rays only, so what lies below stays lit; `fix_glass.py` converts a scene.
+- A night view that is the day's picture dimmed reads as a grey afternoon. Give the World a dark sky of its own at night, with lit
+  windows or a moon where they belong.
 - Give turned, pleated and draped things (paper lanterns, hanging clothes, candles) a flat UV layout of their own in real
   proportions, nothing overlapping: the bake uses it when the shape cannot be cut flat, and otherwise such parts speckle.
 - Textiles stay calm unless the user asks for a pattern: plain linen or wool with a visible weave, at most one slim border line.

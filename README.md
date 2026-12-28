@@ -735,6 +735,7 @@ were copied from them.
 | Document | What it covers |
 | --- | --- |
 | [USER_GUIDE.md](docs/USER_GUIDE.md) | Prompting, chat edits, play mode, badges, photo-to-room, publishing |
+| [BLENDER_ROOMS.md](docs/BLENDER_ROOMS.md) | Make a photoreal, walkable room with Blender on your own computer, from a description or a picture |
 | [AGENT_TOOLS.md](docs/AGENT_TOOLS.md) | The tools the AI uses to build, look, measure and fix |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it works, package by package |
 | [CONTRACTS.md](docs/CONTRACTS.md) | Public APIs, schemas, events |

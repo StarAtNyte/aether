@@ -28,6 +28,7 @@ DENSITY = float(argv[1]) if len(argv) > 1 else 220.0
 SAMPLES = int(argv[2]) if len(argv) > 2 else 192
 BATCH = int(argv[3]) if len(argv) > 3 else 200
 MAX_TRIS = 60000  # per object
+NIGHT_ONLY = bool(os.environ.get('BAKE_NIGHT_ONLY'))  # leave the day black: merge_night.py keeps that of an earlier bake
 DENOISE = float(os.environ.get('BAKE_DENOISE', '1'))
 GEOM = {'MESH', 'CURVE', 'SURFACE', 'META', 'FONT'}
 TMP = tempfile.mkdtemp(prefix='bakeglb_')
@@ -422,7 +423,8 @@ for b in range(0, len(jobs), BATCH):
     for cp, *_ in batch:
         cp.select_set(True)
     bpy.context.view_layer.objects.active = batch[0][0]
-    bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'}, use_clear=True)
+    if not NIGHT_ONLY:
+        bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'}, use_clear=True)
     print(f'BAKE: baked {min(b + BATCH, len(jobs))}/{len(jobs)} at {time.time() - t0:.0f}s', flush=True)
     if os.environ.get('BAKE_DEBUG'):
         for cp, img, _, size in batch:
@@ -504,7 +506,7 @@ for cp, img, _, size in jobs:
     img.pixels.foreach_get(a)
     black += not (a.reshape(-1, 4)[:, :3] > 0).any()
 print(f'BAKE: {black}/{len(jobs)} textures fully black', flush=True)
-if black > len(jobs) * 0.3:
+if black > len(jobs) * 0.3 and not NIGHT_ONLY:
     raise SystemExit('BAKE: most textures are black (out of GPU memory?), nothing written')
 
 # 3. sample the scene's colour management (exposure, white balance, AgX / Filmic / Standard) into a 3D table
