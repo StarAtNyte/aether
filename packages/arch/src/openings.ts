@@ -223,6 +223,8 @@ export function buildWindow(p: WindowParams): ArchOutput {
   const zFace = out * T;
   const between = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
   const s = p.style === 'bay' ? undefined : p.surround;
+  // The surround's inner faces stand just clear of the wall's own reveal: in one plane the two flicker through each other.
+  const lip = 0.004;
   if (p.style === 'bay') {
     // The bay's own sill ledge and roof are the exterior trim.
   } else if (s?.style === 'box') {
@@ -230,10 +232,10 @@ export function buildWindow(p: WindowParams): ArchOutput {
     const g = new Geom();
     const bw = 0.05;
     const [z0, z1] = between(zFace + out * s.depth, out * (fd / 2));
-    g.merge(box(-W / 2 - bw, -bw, z0, -W / 2, H + bw, z1));
-    g.merge(box(W / 2, -bw, z0, W / 2 + bw, H + bw, z1));
-    g.merge(box(-W / 2, H, z0, W / 2, H + bw, z1));
-    g.merge(box(-W / 2, -bw, z0, W / 2, 0, z1));
+    g.merge(box(-W / 2 - bw, -bw, z0, -W / 2 + lip, H + bw, z1));
+    g.merge(box(W / 2 - lip, -bw, z0, W / 2 + bw, H + bw, z1));
+    g.merge(box(-W / 2 + lip, H - lip, z0, W / 2 - lip, H + bw, z1));
+    g.merge(box(-W / 2 + lip, -bw, z0, W / 2 - lip, lip, z1));
     set.add(g, s.material);
   } else if (s?.style === 'board' || s?.style === 'stone') {
     const g = new Geom();
@@ -241,9 +243,9 @@ export function buildWindow(p: WindowParams): ArchOutput {
     const bw = stone ? 0.16 : 0.1;
     const pr = stone ? 0.04 : 0.022;
     const [z0, z1] = between(zFace - out * 0.004, zFace + out * pr);
-    g.merge(box(-W / 2 - bw, 0, z0, -W / 2, H + bw, z1));
-    g.merge(box(W / 2, 0, z0, W / 2 + bw, H + bw, z1));
-    g.merge(box(-W / 2 - bw, H, z0, W / 2 + bw, H + bw, z1));
+    g.merge(box(-W / 2 - bw, 0, z0, -W / 2 + lip, H + bw, z1));
+    g.merge(box(W / 2 - lip, 0, z0, W / 2 + bw, H + bw, z1));
+    g.merge(box(-W / 2 + lip, H - lip, z0, W / 2 - lip, H + bw, z1));
     // A projecting sill under the opening, a little wider than the surround.
     const sh = stone ? 0.08 : 0.045;
     const [s0, s1] = between(out * (fd / 2), zFace + out * (pr + (stone ? 0.07 : 0.045)));

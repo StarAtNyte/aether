@@ -39,6 +39,9 @@ function shagRug(p: ParamReader, w: number, d: number, r: number, seed: number) 
   return set.build();
 }
 
+/** Height (m) of one flat layer over the next (a painting's shapes, a rug's bands): closer ones flicker through each other. */
+const LAYER = 0.002;
+
 export const RUG: FurnitureDef = {
   id: 'furn-rug',
   kind: 'rug',
@@ -69,7 +72,7 @@ export const RUG: FurnitureDef = {
     const border = new Geom().flatPolygon(outline, 0.01, true, [inner]);
     const edge = extrude(outline, 0.001, 0.01, { top: false, bottom: false });
     set.add(border.merge(edge), mat('carpet', p.color('border')));
-    set.add(new Geom().flatPolygon(inner, 0.011, true), mat('carpet', p.color('color')));
+    set.add(new Geom().flatPolygon(inner, 0.01 + LAYER, true), mat('carpet', p.color('color')));
     const pattern = p.str('pattern');
     if ((pattern === 'diamonds' || pattern === 'kilim') && p.str('shape') !== 'round') {
       const iw = w - 0.16;
@@ -80,8 +83,8 @@ export const RUG: FurnitureDef = {
       if (pattern === 'kilim') {
         // Banded ends: a wide band and a thin one at each short edge.
         for (const sg of [-1, 1]) {
-          (bands[0] as Geom).flatPolygon(rectPoly(-iw / 2 + 0.03, sg * (id / 2 - 0.03 - bandH), iw / 2 - 0.03, sg * (id / 2 - 0.03)), 0.0115, true);
-          (bands[2] as Geom).flatPolygon(rectPoly(-iw / 2 + 0.03, sg * (id / 2 - 0.09 - bandH * 1.6), iw / 2 - 0.03, sg * (id / 2 - 0.09 - bandH * 1.6 + bandH * 0.45)), 0.0115, true);
+          (bands[0] as Geom).flatPolygon(rectPoly(-iw / 2 + 0.03, sg * (id / 2 - 0.03 - bandH), iw / 2 - 0.03, sg * (id / 2 - 0.03)), 0.01 + 2 * LAYER, true);
+          (bands[2] as Geom).flatPolygon(rectPoly(-iw / 2 + 0.03, sg * (id / 2 - 0.09 - bandH * 1.6), iw / 2 - 0.03, sg * (id / 2 - 0.09 - bandH * 1.6 + bandH * 0.45)), 0.01 + 2 * LAYER, true);
         }
       }
       const room = pattern === 'kilim' ? id - 0.4 : id - 0.1;
@@ -91,15 +94,15 @@ export const RUG: FurnitureDef = {
         const cx = -iw / 2 + (iw * (k + 0.5)) / cnt;
         const rr = Math.min(rad, iw / cnt / 2 - 0.01, room / 2);
         const lozenge = (q: number): P2[] => [[cx - rr * q, 0], [cx, -rr * q], [cx + rr * q, 0], [cx, rr * q]];
-        (bands[0] as Geom).flatPolygon(lozenge(1), 0.0116, true);
-        (bands[1] as Geom).flatPolygon(lozenge(0.68), 0.0122, true);
-        (bands[2] as Geom).flatPolygon(lozenge(0.36), 0.0128, true);
+        (bands[0] as Geom).flatPolygon(lozenge(1), 0.01 + 2 * LAYER, true);
+        (bands[1] as Geom).flatPolygon(lozenge(0.68), 0.01 + 3 * LAYER, true);
+        (bands[2] as Geom).flatPolygon(lozenge(0.36), 0.01 + 4 * LAYER, true);
         if (pattern === 'kilim') {
           // Stepped hooks on the four sides of each medallion.
           for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as Array<[number, number]>) {
             const hx = cx + dx * rr * 1.18;
             const hz = dz * rr * 1.18;
-            if (Math.abs(hz) < id / 2 - 0.12 && Math.abs(hx) < iw / 2 - 0.05) (bands[1] as Geom).flatPolygon(rectPoly(hx - 0.025, hz - 0.025, hx + 0.025, hz + 0.025), 0.0122, true);
+            if (Math.abs(hz) < id / 2 - 0.12 && Math.abs(hx) < iw / 2 - 0.05) (bands[1] as Geom).flatPolygon(rectPoly(hx - 0.025, hz - 0.025, hx + 0.025, hz + 0.025), 0.01 + 3 * LAYER, true);
           }
         }
       }
@@ -126,7 +129,7 @@ export const RUG: FurnitureDef = {
           top.push([x, y + z]);
           bottom.push([x, y + bandH + z]);
         }
-        (bands[k % cols.length] as Geom).flatPolygon([...top, ...bottom.reverse()], 0.0115, true);
+        (bands[k % cols.length] as Geom).flatPolygon([...top, ...bottom.reverse()], 0.01 + 2 * LAYER, true);
       }
       cols.forEach((c, i) => {
         if ((bands[i] as Geom).i.length > 0) set.add(bands[i] as Geom, mat('carpet', c));
@@ -332,8 +335,8 @@ export const FRAME: FurnitureDef = {
         const n = 28;
         for (let c = 0; c <= n; c++) {
           const u = c / n;
-          g.vertex(px(u), py(lo(u)), z + k * 0.0004, 0, 0, 1, u, lo(u));
-          g.vertex(px(u), py(hi(u)), z + k * 0.0004, 0, 0, 1, u, hi(u));
+          g.vertex(px(u), py(lo(u)), z + k * LAYER, 0, 0, 1, u, lo(u));
+          g.vertex(px(u), py(hi(u)), z + k * LAYER, 0, 0, 1, u, hi(u));
         }
         for (let c = 0; c < n; c++) g.tri(c * 2, c * 2 + 2, c * 2 + 3).tri(c * 2, c * 2 + 3, c * 2 + 1);
         set.add(g, { finish: 'paint', color: col, roughness: 0.55 });
@@ -353,8 +356,8 @@ export const FRAME: FurnitureDef = {
         const g = new Geom();
         const n = 28;
         const c0 = g.vertexCount;
-        g.vertex(px(cx), py(cy), z + k * 0.0004, 0, 0, 1, 0, 0);
-        for (let i = 0; i <= n; i++) g.vertex(px(cx + Math.cos((i / n) * Math.PI * 2) * rx), py(cy + Math.sin((i / n) * Math.PI * 2) * ry), z + k * 0.0004, 0, 0, 1, 1, 1);
+        g.vertex(px(cx), py(cy), z + k * LAYER, 0, 0, 1, 0, 0);
+        for (let i = 0; i <= n; i++) g.vertex(px(cx + Math.cos((i / n) * Math.PI * 2) * rx), py(cy + Math.sin((i / n) * Math.PI * 2) * ry), z + k * LAYER, 0, 0, 1, 1, 1);
         for (let i = 0; i < n; i++) g.tri(c0, c0 + 1 + i, c0 + 2 + i);
         set.add(g, { finish: 'paint', color: col, roughness: 0.6 });
       };
@@ -375,9 +378,9 @@ export const FRAME: FurnitureDef = {
       const disc = (rad: number, z: number, col: string): void => {
         set.add(new Geom().flatPolygon(ring(rad), 0, true).rotateX(90).translate(0, h / 2, z), { finish: 'paint', color: col });
       };
-      disc(r, 0.021, p.color('ink'));
-      disc(r * 0.78, 0.0215, mixHex(p.color('ink'), '#ffffff', 0.45));
-      disc(r * 0.5, 0.022, mixHex(p.color('ink'), '#ffffff', 0.15));
+      disc(r, 0.02 + LAYER, p.color('ink'));
+      disc(r * 0.78, 0.02 + 2 * LAYER, mixHex(p.color('ink'), '#ffffff', 0.45));
+      disc(r * 0.5, 0.02 + 3 * LAYER, mixHex(p.color('ink'), '#ffffff', 0.15));
       return set.build();
     }
     // Composition: a few overlapping blocks and a circle in the palette.
@@ -387,19 +390,19 @@ export const FRAME: FurnitureDef = {
     const ah = h - 2 * fw - 0.12;
     const x0 = -aw / 2;
     const y0 = fw + 0.06;
-    set.add(new Geom().quadAuto([x0, y0, 0.021], [x0 + aw, y0, 0.021], [x0 + aw, y0 + ah, 0.021], [x0, y0 + ah, 0.021]), { finish: 'paint', color: pal[0] as string });
+    set.add(new Geom().quadAuto([x0, y0, 0.02 + LAYER], [x0 + aw, y0, 0.02 + LAYER], [x0 + aw, y0 + ah, 0.02 + LAYER], [x0, y0 + ah, 0.02 + LAYER]), { finish: 'paint', color: pal[0] as string });
     for (let k = 0; k < 3; k++) {
       const bw = aw * (0.25 + rnd() * 0.45);
       const bh = ah * (0.2 + rnd() * 0.45);
       const bx = x0 + rnd() * (aw - bw);
       const by = y0 + rnd() * (ah - bh);
-      const z = 0.0215 + k * 0.0004;
+      const z = 0.02 + (k + 2) * LAYER;
       set.add(new Geom().quadAuto([bx, by, z], [bx + bw, by, z], [bx + bw, by + bh, z], [bx, by + bh, z]), { finish: 'paint', color: pal[1 + (k % 3)] as string });
     }
     const r = Math.min(aw, ah) * (0.12 + rnd() * 0.12);
     const disc: P2[] = [];
     for (let k = 0; k < 32; k++) disc.push([Math.cos((k / 32) * Math.PI * 2) * r, Math.sin((k / 32) * Math.PI * 2) * r]);
-    const circle = new Geom().flatPolygon(disc, 0, true).rotateX(90).translate(x0 + aw * (0.2 + rnd() * 0.6), y0 + ah * (0.2 + rnd() * 0.6), 0.0235);
+    const circle = new Geom().flatPolygon(disc, 0, true).rotateX(90).translate(x0 + aw * (0.2 + rnd() * 0.6), y0 + ah * (0.2 + rnd() * 0.6), 0.02 + 5 * LAYER);
     set.add(circle, { finish: 'paint', color: pal[3] as string });
     return set.build();
   },
@@ -465,7 +468,7 @@ export const TV: FurnitureDef = {
     const w = diag * 0.8716;
     const h = diag * 0.4903;
     set.add(roundedBox(w, h, 0.03, 0.004, 1).translate(0, h / 2, 0.025), mat('black-metal', '#1b1c1f'));
-    set.add(new Geom().quadAuto([-w / 2 + 0.006, 0.006, 0.0405], [w / 2 - 0.006, 0.006, 0.0405], [w / 2 - 0.006, h - 0.006, 0.0405], [-w / 2 + 0.006, h - 0.006, 0.0405]), { finish: 'glass', color: '#0b0c0e', opacity: 1, roughness: 0.05 });
+    set.add(new Geom().quadAuto([-w / 2 + 0.006, 0.006, 0.043], [w / 2 - 0.006, 0.006, 0.043], [w / 2 - 0.006, h - 0.006, 0.043], [-w / 2 + 0.006, h - 0.006, 0.043]), { finish: 'glass', color: '#0b0c0e', opacity: 1, roughness: 0.05 });
     return set.build();
   },
 };
@@ -686,7 +689,7 @@ export const WHITEBOARD: FurnitureDef = {
     const set = new PartSet();
     const w = p.num('width');
     set.add(box(-w / 2, 0, 0, w / 2, 1.2, 0.018), mat('brushed-metal'));
-    set.add(new Geom().quadAuto([-w / 2 + 0.02, 0.02, 0.019], [w / 2 - 0.02, 0.02, 0.019], [w / 2 - 0.02, 1.18, 0.019], [-w / 2 + 0.02, 1.18, 0.019]), { finish: 'ceramic', color: '#f7f7f5' });
+    set.add(new Geom().quadAuto([-w / 2 + 0.02, 0.02, 0.021], [w / 2 - 0.02, 0.02, 0.021], [w / 2 - 0.02, 1.18, 0.021], [-w / 2 + 0.02, 1.18, 0.021]), { finish: 'ceramic', color: '#f7f7f5' });
     set.add(box(-w / 4, -0.03, 0, w / 4, 0.0, 0.07), mat('brushed-metal'));
     return set.build();
   },

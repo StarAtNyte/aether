@@ -89,12 +89,23 @@ export const KITCHEN: FurnitureDef = {
     const plinth = 0.1;
     const top = 0.9;
     const t = 0.03;
-    set.add(box(-L / 2, plinth, -d / 2, L / 2, top - t, d / 2 - 0.02), mat('paint', '#ede9e2'));
     set.add(box(-L / 2 + 0.01, 0, -d / 2 + 0.03, L / 2 - 0.01, plinth, d / 2 - 0.07), mat('paint', '#2f3033'));
     const g = new Geom();
     const handles = new Geom();
     const slot = (pos: string): number => (pos === 'left' ? -L / 2 + 0.55 : pos === 'right' ? L / 2 - 0.55 : 0);
     const sinkX = p.str('sink') === 'none' ? null : slot(p.str('sink'));
+    const carcass = new Geom();
+    if (sinkX !== null) {
+      // Open round the basin, which hangs in it.
+      const x0 = sinkX - 0.3;
+      const x1 = sinkX + 0.3;
+      carcass.merge(box(-L / 2, plinth, -d / 2, x0, top - t, d / 2 - 0.02));
+      carcass.merge(box(x1, plinth, -d / 2, L / 2, top - t, d / 2 - 0.02));
+      carcass.merge(box(x0, plinth, -d / 2, x1, top - 0.23, d / 2 - 0.02));
+      carcass.merge(box(x0, top - 0.23, -d / 2, x1, top - t, -d / 2 + 0.12));
+      carcass.merge(box(x0, top - 0.23, d / 2 - 0.1, x1, top - t, d / 2 - 0.02));
+    } else carcass.merge(box(-L / 2, plinth, -d / 2, L / 2, top - t, d / 2 - 0.02));
+    set.add(carcass, mat('paint', '#ede9e2'));
     const hobX = p.str('hob') === 'none' ? null : slot(p.str('hob')) + (sinkX !== null && Math.abs(slot(p.str('hob')) - sinkX) < 0.9 ? (slot(p.str('hob')) >= sinkX ? 0.9 : -0.9) : 0);
     // Drawers under the hob, doors elsewhere.
     const hobSpan = hobX !== null ? [hobX - 0.4, hobX + 0.4] : null;

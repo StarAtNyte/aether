@@ -154,7 +154,7 @@ export const SHOWER: FurnitureDef = {
     const d = p.num('depth');
     set.add(box(-w / 2, 0, -d / 2, w / 2, 0.03, d / 2), mat('stone', '#c9c3b8'));
     set.add(box(-w / 2, 0.03, -d / 2, w / 2, 2.1, -d / 2 + 0.012), mat('subway-tile', '#e8e5df'));
-    set.add(box(w / 2 - 0.01, 0.03, -d / 2, w / 2, 2.0, d / 2 - 0.02), mat('glass'));
+    set.add(box(w / 2 - 0.012, 0.03, -d / 2 + 0.012, w / 2 - 0.002, 2.0, d / 2 - 0.02), mat('glass'));
     set.add(box(w / 2 - 0.015, 2.0, -d / 2, w / 2 + 0.005, 2.02, d / 2 - 0.02), mat('black-metal'));
     const fittings = new Geom();
     fittings.merge(tube([[0, 2.0, -d / 2 + 0.01], [0, 2.18, -d / 2 + 0.01], [0, 2.18, -d / 2 + 0.3]], 0.012, 8));

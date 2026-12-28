@@ -439,6 +439,8 @@ export const PLANTER: FurnitureDef = {
     const body = mat(p.str('finish'));
     const foliage = new Geom();
     const blooms = new Geom();
+    // The soil lies under the rim of a trough, and just over the floor of a pot.
+    const soil = v === 'trough' ? H - 0.04 : H * 0.9 + 0.004;
     const grow = (cx: number, cz: number, rx: number, rz: number): void => {
       const kind = p.str('plants');
       const n = Math.max(2, Math.round((rx * 2) / 0.28));
@@ -447,7 +449,7 @@ export const PLANTER: FurnitureDef = {
         const z = cz + (rnd() - 0.5) * rz;
         const r = 0.17 + rnd() * 0.08;
         if (kind === 'grass') {
-          for (let b = 0; b < 5; b++) foliage.merge(box(-0.006, 0, -0.006, 0.006, 0.4 + rnd() * 0.3, 0.006).rotateZ((rnd() - 0.5) * 30).rotateY(rnd() * 180).translate(x + (rnd() - 0.5) * 0.12, H, z + (rnd() - 0.5) * 0.12));
+          for (let b = 0; b < 5; b++) foliage.merge(box(-0.006, 0, -0.006, 0.006, 0.4 + rnd() * 0.3, 0.006).rotateZ((rnd() - 0.5) * 30).rotateY(rnd() * 180).translate(x + (rnd() - 0.5) * 0.12, soil, z + (rnd() - 0.5) * 0.12));
         } else {
           foliage.merge(sphere(r, 9).scale(1, 0.85, 1).translate(x, H + r * 0.7, z));
           if (kind === 'flowers') for (let b = 0; b < 4; b++) blooms.merge(sphere(0.035, 5).translate(x + (rnd() - 0.5) * r * 1.5, H + r * (0.9 + rnd() * 0.5), z + (rnd() - 0.5) * r * 1.5));
@@ -455,15 +457,20 @@ export const PLANTER: FurnitureDef = {
       }
     };
     if (v === 'trough') {
-      set.add(box(-L / 2, 0, -0.25, L / 2, H, 0.25), body);
-      set.add(box(-L / 2 + 0.04, H - 0.02, -0.21, L / 2 - 0.04, H, 0.21), { finish: 'soil', color: '#3b2f25' });
+      const rim = new Geom();
+      rim.merge(box(-L / 2, 0, -0.25, L / 2, H, -0.21));
+      rim.merge(box(-L / 2, 0, 0.21, L / 2, H, 0.25));
+      rim.merge(box(-L / 2, 0, -0.21, -L / 2 + 0.04, H, 0.21));
+      rim.merge(box(L / 2 - 0.04, 0, -0.21, L / 2, H, 0.21));
+      set.add(rim, body);
+      set.add(box(-L / 2 + 0.04, soil - 0.02, -0.21, L / 2 - 0.04, soil, 0.21), { finish: 'soil', color: '#3b2f25' });
       grow(0, 0, L / 2 - 0.15, 0.2);
       set.boxMinMax(-L / 2, 0, -0.25, L / 2, H + 0.5, 0.25);
     } else {
       const R = Math.max(0.25, L / 2);
       const prof: P2[] = v === 'urn' ? [[0.001, 0], [R * 0.45, 0], [R * 0.5, 0.04 * H], [R * 0.9, H * 0.6], [R, H], [R * 0.9, H], [R * 0.82, H * 0.9], [0.001, H * 0.9]] : [[0.001, 0], [R, 0], [R, H], [R * 0.93, H], [R * 0.93, 0.03], [0.001, 0.03]];
       set.add(lathe(prof, 22), body);
-      set.add(cylinder(R * 0.86, R * 0.86, 0.02, 16).translate(0, H * 0.9 - 0.02, 0), { finish: 'soil', color: '#3b2f25' });
+      set.add(cylinder(R * 0.86, R * 0.86, 0.02, 16).translate(0, soil - 0.02, 0), { finish: 'soil', color: '#3b2f25' });
       grow(0, 0, R * 0.6, R * 0.6);
       set.boxMinMax(-R, 0, -R, R, H + 0.5, R);
     }

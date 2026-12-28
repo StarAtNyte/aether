@@ -82,7 +82,7 @@ export function buildCeiling(p: CeilingParams): ArchOutput {
       trim.merge(cylinder(0.062, 0.062, 0.014, 20).translate(x, y0 - 0.014, z));
       const ring: P2[] = [];
       for (let k = 0; k < 20; k++) ring.push([x + Math.cos((k / 20) * Math.PI * 2) * 0.046, z + Math.sin((k / 20) * Math.PI * 2) * 0.046]);
-      lens.flatPolygon(ring, y0 - 0.0145, false);
+      lens.flatPolygon(ring, y0 - 0.017, false);
     }
     set.add(trim, { finish: 'paint', color: '#f6f4f0', roughness: 0.4 });
     set.add(lens, { preset: 'emissive', color: '#ffe6c2', emissive: '#ffe0b0', emissiveIntensity: p.lit ? 1.5 : 0, roughness: 0.3 });
@@ -267,7 +267,7 @@ export function buildBasin(p: BasinParams): ArchOutput {
     [-hx, hz],
   ];
   const tiles = new Geom();
-  band(tiles, inner, -p.depth, 0, true);
+  band(tiles, inner, -p.depth, -0.04, true);
   tiles.flatPolygon(inner, -p.depth, true);
   set.add(tiles, p.finish);
   // Coping: a 0.3 m ring slightly proud of the deck.

@@ -217,7 +217,8 @@ export const CINEMA_SCREEN: FurnitureDef = {
     const h = w / (FORMATS[p.str('format')] ?? 2.39);
     const sag = p.num('curve');
     const glow = p.num('glow');
-    const z0 = 0.1;
+    // The picture's layers stand well apart: a screen is seen from far, where thin gaps flicker.
+    const z0 = 0.08;
     const fr = 0.07;
     const steel = new Geom();
     steel.merge(box(-w / 2 - fr, -fr, 0, w / 2 + fr, 0, 0.14));
@@ -243,12 +244,12 @@ export const CINEMA_SCREEN: FurnitureDef = {
       for (let k = 0; k < bands; k++) {
         const y0 = horizon + ((h - horizon) * k) / bands;
         const y1 = horizon + ((h - horizon) * (k + 1)) / bands + 0.002;
-        set.add(screenStrip(w, z0 + k * 0.0001, sag, () => y0, () => y1), EMISSIVE(mixColor(skyLow, skyTop, k / (bands - 1)), glow * 0.62));
+        set.add(screenStrip(w, z0 + k * 0.002, sag, () => (k === 0 ? h * 0.25 : y0), () => y1), EMISSIVE(mixColor(skyLow, skyTop, k / (bands - 1)), glow * 0.62));
       }
-      set.add(screenStrip(w, z0 + 0.0008, sag, () => horizon, () => h * 0.55), EMISSIVE('#e8c9a0', glow * 0.7));
-      set.add(screenStrip(w, z0 + 0.0016, sag, () => h * 0.2, wave(0.4, 9, 1)), EMISSIVE('#7f93a3', glow * 0.55));
-      set.add(screenStrip(w, z0 + 0.0024, sag, () => h * 0.08, wave(0.27, 6, 3)), EMISSIVE('#56705a', glow * 0.5));
-      set.add(screenStrip(w, z0 + 0.0032, sag, () => 0, wave(0.12, 11, 0.4)), EMISSIVE('#27342a', glow * 0.4));
+      set.add(screenStrip(w, z0 + 0.018, sag, () => horizon, () => h * 0.55), EMISSIVE('#e8c9a0', glow * 0.7));
+      set.add(screenStrip(w, z0 + 0.025, sag, () => h * 0.1, wave(0.4, 9, 1)), EMISSIVE('#7f93a3', glow * 0.55));
+      set.add(screenStrip(w, z0 + 0.032, sag, () => 0, wave(0.27, 6, 3)), EMISSIVE('#56705a', glow * 0.5));
+      set.add(screenStrip(w, z0 + 0.039, sag, () => 0, wave(0.12, 11, 0.4)), EMISSIVE('#27342a', glow * 0.4));
       // A low sun.
       const sun = new Geom();
       const r = h * 0.07;
@@ -257,7 +258,7 @@ export const CINEMA_SCREEN: FurnitureDef = {
       for (let k = 0; k < n; k++) {
         const a0 = (k / n) * Math.PI * 2;
         const a1 = ((k + 1) / n) * Math.PI * 2;
-        const zc = z0 + 0.0045 + sag * ((2 * cx) / w) ** 2;
+        const zc = z0 + 0.022 + sag * ((2 * cx) / w) ** 2;
         const c = sun.vertexCount;
         sun.vertex(cx, horizon + h * 0.12, zc, 0, 0, 1, 0, 0);
         sun.vertex(cx + Math.cos(a0) * r, horizon + h * 0.12 + Math.sin(a0) * r, zc, 0, 0, 1, 1, 0);
@@ -269,9 +270,9 @@ export const CINEMA_SCREEN: FurnitureDef = {
     if (p.bool('masking')) {
       const m = 0.4;
       const vel = { finish: 'velvet' as const, color: '#09090b' };
-      const top = box(-w / 2 - m, h, 0.02, w / 2 + m, h + m * 0.8, 0.16);
-      const left = box(-w / 2 - m, -0.05, 0.02, -w / 2, h, 0.16);
-      const right = box(w / 2, -0.05, 0.02, w / 2 + m, h, 0.16);
+      const top = box(-w / 2 - m, h - 0.004, 0.02, w / 2 + m, h + m * 0.8, 0.16);
+      const left = box(-w / 2 - m, -0.05, 0.02, -w / 2 + 0.004, h - 0.004, 0.16);
+      const right = box(w / 2 - 0.004, -0.05, 0.02, w / 2 + m, h - 0.004, 0.16);
       set.add(top.merge(left).merge(right), vel);
       // Masking is a fabric border: add a gather (pleats) on the top for texture.
       set.add(pleatedCloth(-w / 2 - m, w / 2 + m, h + 0.02, h + m * 0.8, 0.17, Math.max(8, Math.round(w * 2)), 0.012, { rows: 1 }), vel);
