@@ -102,6 +102,7 @@
    ],
    "weather": "clear",
    "sky": "day",
+   "timeOfDay": 19.5,
    "lightBake": {
     "quality": "off"
    },
@@ -142,6 +143,176 @@
    ],
    "fov": 48.37
   },
+  "views": [
+   {
+    "name": "Opening",
+    "position": [
+     0.3288,
+     1.09,
+     3.047
+    ],
+    "target": [
+     0.3336,
+     0.84,
+     -2.172
+    ],
+    "fov": 49
+   },
+   {
+    "name": "Corner windows side",
+    "position": [
+     -0.9165,
+     1.65,
+     -3.689
+    ],
+    "target": [
+     0.1013,
+     0.75,
+     3.9404
+    ],
+    "fov": 58
+   },
+   {
+    "name": "Corner near right",
+    "position": [
+     0.7471,
+     1.65,
+     4.547
+    ],
+    "target": [
+     -0.0029,
+     0.95,
+     -2.9472
+    ],
+    "fov": 56
+   },
+   {
+    "name": "Near wall",
+    "position": [
+     -0.2166,
+     1.55,
+     -0.0859
+    ],
+    "target": [
+     -1.1074,
+     1.05,
+     4.2259
+    ],
+    "fov": 62
+   },
+   {
+    "name": "Middle eye height",
+    "position": [
+     0.1811,
+     1.6,
+     1.0115
+    ],
+    "target": [
+     2.3229,
+     1.25,
+     -3.0041
+    ],
+    "fov": 58
+   },
+   {
+    "name": "Windows",
+    "position": [
+     0.3587,
+     1.5,
+     1.3253
+    ],
+    "target": [
+     -2.893,
+     1.2,
+     -1.6628
+    ],
+    "fov": 58
+   },
+   {
+    "name": "Detail lamp table",
+    "position": [
+     -0.981,
+     1.12,
+     0.8723
+    ],
+    "target": [
+     -1.5708,
+     0.88,
+     -0.2886
+    ],
+    "fov": 40
+   },
+   {
+    "name": "Detail sofa cushions",
+    "position": [
+     -0.3956,
+     1.12,
+     -0.0643
+    ],
+    "target": [
+     -1.1488,
+     0.62,
+     -1.6776
+    ],
+    "fov": 46
+   },
+   {
+    "name": "Detail coffee table",
+    "position": [
+     0.4786,
+     0.98,
+     0.4896
+    ],
+    "target": [
+     0.2335,
+     0.5,
+     -0.7548
+    ],
+    "fov": 44
+   },
+   {
+    "name": "Detail mantel",
+    "position": [
+     1.4432,
+     1.62,
+     -1.2638
+    ],
+    "target": [
+     2.3219,
+     1.52,
+     -2.7805
+    ],
+    "fov": 46
+   },
+   {
+    "name": "Detail fire and rug",
+    "position": [
+     0.5488,
+     0.95,
+     -1.2677
+    ],
+    "target": [
+     2.1209,
+     0.36,
+     -2.8261
+    ],
+    "fov": 52
+   },
+   {
+    "name": "Detail reading chair",
+    "position": [
+     0.4979,
+     1.35,
+     0.1632
+    ],
+    "target": [
+     2.2436,
+     0.75,
+     -0.187
+    ],
+    "fov": 52
+   }
+  ],
   "startMode": "walkthrough",
   "profile": "walkthrough",
   "meshes": {},
