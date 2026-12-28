@@ -47,9 +47,9 @@ describe('SurroundingsRig', () => {
     rig.apply({ preset: 'countryside' }, sky, undefined);
     expect(rig.active).toBe(true);
     expect(rig.group.visible).toBe(true);
-    // Two hill layers, one field ring, one or two tree kinds.
-    expect(rig.drawCalls).toBeGreaterThanOrEqual(4);
-    expect(rig.drawCalls).toBeLessThanOrEqual(5);
+    // Two hill layers, one field ring, one or two tree kinds (wood and leaves each).
+    expect(rig.drawCalls).toBeGreaterThanOrEqual(5);
+    expect(rig.drawCalls).toBeLessThanOrEqual(7);
     expect(rig.treeTriangles).toBeGreaterThan(5_000);
     expect(rig.treeTriangles).toBeLessThan(120_000);
     const before = rig.group.children.slice();
@@ -122,11 +122,11 @@ describe('mountain ranges and land', () => {
   it('adds the ranges and the land within a few draw calls', () => {
     const rig = new SurroundingsRig();
     rig.apply({ preset: 'alpine' }, sky, '#f0d4bc', { size: 260 });
-    // The ranges (one mesh), land rising into foothills, conifers.
-    expect(rig.drawCalls).toBe(3);
+    // The ranges (one mesh), land rising into foothills, conifers (wood and leaves).
+    expect(rig.drawCalls).toBe(4);
     // On a world's own terrain: the ranges, the foothill ridge, conifers.
     rig.apply({ preset: 'alpine' }, sky, '#f0d4bc', null);
-    expect(rig.drawCalls).toBe(3);
+    expect(rig.drawCalls).toBe(4);
     rig.dispose();
   });
 });

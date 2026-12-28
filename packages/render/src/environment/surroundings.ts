@@ -31,6 +31,9 @@ import {
   type Camera,
 } from 'three';
 import { rng, type Environment } from '@aether/core';
+import { foliageCellUv, type FoliageKind } from '@aether/procgen/foliage';
+import type { FoliageTextures } from '../materials/foliage-textures';
+import { applyFoliageShading } from '../materials/foliage-shading';
 import type { SkyState } from './sky-state';
 import { altitudeShare, applyLandAir, buildRanges, disposeRanges, RangeLook, type RangeSpec } from './mountain-range';
 
@@ -191,18 +194,113 @@ function merge(parts: BufferGeometry[]): BufferGeometry {
   return g;
 }
 
-/** A broadleaf tree one metre of crown radius wide and about 5.5 m tall at scale 1: trunk and three lumpy crown blobs. */
-export function broadleafGeometry(): BufferGeometry {
-  const trunk = paint(new CylinderGeometry(0.16, 0.26, 2.6, 5).translate(0, 1.3, 0), '#4d3a2a');
-  const crown = (r: number, x: number, y: number, z: number, tone: string): BufferGeometry => paint(new IcosahedronGeometry(r, 1).scale(1, 0.85, 1).translate(x, y, z), tone, 0.18);
-  return merge([trunk, crown(1.55, 0, 3.7, 0, '#2f4a28'), crown(1.1, 0.9, 3.0, 0.3, '#3a5a2e'), crown(1.0, -0.8, 4.5, -0.3, '#294225')]);
+/** A tapered branch from `a` to `b`, four-sided. */
+function branch(a: Vector3, b: Vector3, r0: number, r1: number): BufferGeometry {
+  const d = b.clone().sub(a);
+  const g = new CylinderGeometry(r1, r0, d.length(), 4, 1, true).translate(0, d.length() / 2, 0);
+  return paint(g.applyQuaternion(new Quaternion().setFromUnitVectors(_up, d.normalize())).translate(a.x, a.y, a.z), '#54443a', 0.15);
 }
 
-/** A conifer about 7 m tall at scale 1: trunk and three stacked cones. */
-export function coniferGeometry(): BufferGeometry {
-  const trunk = paint(new CylinderGeometry(0.14, 0.22, 1.4, 5).translate(0, 0.7, 0), '#46362a');
-  const cone = (r: number, h: number, y: number, tone: string): BufferGeometry => paint(new ConeGeometry(r, h, 6).translate(0, y + h / 2, 0), tone, 0.14);
-  return merge([trunk, cone(1.7, 2.6, 1.2, '#223a2a'), cone(1.3, 2.4, 2.9, '#27432e'), cone(0.85, 2.1, 4.6, '#2c4a33')]);
+/**
+ * Square leaf cards with a picture of leaves on them (`foliage-textures.ts`). Every card faces away from `inside`, and is lit
+ * as part of the round crown, not as a flat piece: so a tree has a light and a dark side, and needs no back faces.
+ */
+class Sprays {
+  private readonly position: number[] = [];
+  private readonly normal: number[] = [];
+  private readonly color: number[] = [];
+  private readonly uv: number[] = [];
+
+  /** A card from `root` along `along`, `half` to each side. `sideways`: the picture's leaves grow along its width. */
+  add(root: Vector3, along: Vector3, half: Vector3, inside: Vector3, cell: number, sideways: boolean, tone: Color, tipTone: Color): void {
+    const [u0, v0, u1, v1] = foliageCellUv(cell);
+    const tip = root.clone().add(along);
+    const corners: Array<[Vector3, number, number, Color]> = [
+      [root.clone().sub(half), u0, v1, tone],
+      [root.clone().add(half), sideways ? u0 : u1, sideways ? v0 : v1, tone],
+      [tip.clone().add(half), u1, v0, tipTone],
+      [tip.clone().sub(half), sideways ? u1 : u0, sideways ? v1 : v0, tipTone],
+    ];
+    const outward = half.clone().cross(along).dot(root.clone().addScaledVector(along, 0.5).sub(inside)) > 0;
+    for (const k of outward ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+      const [q, u, v, c] = corners[k] as [Vector3, number, number, Color];
+      const n = q.clone().sub(inside).normalize();
+      this.position.push(q.x, q.y, q.z);
+      this.normal.push(n.x, n.y, n.z);
+      this.color.push(c.r, c.g, c.b);
+      this.uv.push(u, v);
+    }
+  }
+
+  build(): BufferGeometry {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(this.position), 3));
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(this.normal), 3));
+    g.setAttribute('color', new BufferAttribute(new Float32Array(this.color), 3));
+    g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
+    return g;
+  }
+}
+
+/** A tree's wood with the shade inside its crown, and its leaf cards. */
+export interface TreeParts {
+  wood: BufferGeometry;
+  leaves: BufferGeometry;
+}
+
+/** A broadleaf tree about 5.5 m tall at scale 1: a forking trunk and a crown of leafy clumps, darker below and inside. */
+export function broadleafGeometry(): TreeParts {
+  const random = rng(41);
+  const fork = new Vector3(0.05, 1.7, 0);
+  const parts = [paint(new CylinderGeometry(0.13, 0.24, 1.75, 6, 1, true).translate(0, 0.87, 0), '#54443a', 0.15)];
+  const heart = new Vector3(0, 3.4, 0);
+  const sprays = new Sprays();
+  const clumps: Array<[number, number, number, number]> = [[0, 4.55, 0, 0.95], [0.95, 3.75, 0.35, 0.95], [-0.85, 3.9, 0.45, 0.9], [0.1, 3.7, -0.95, 0.95], [-0.75, 2.95, -0.55, 0.8], [0.8, 2.8, -0.45, 0.75], [0.1, 2.85, 1.0, 0.8]];
+  for (const [x, y, z, r] of clumps) {
+    const c = new Vector3(x, y, z);
+    parts.push(branch(fork, c, 0.075, 0.02));
+    parts.push(paint(new IcosahedronGeometry(r * 0.6, 0).scale(1, 0.85, 1).translate(x, y, z), '#1c2b17', 0.2));
+    const n = Math.round(30 * r);
+    for (let k = 0; k < n; k++) {
+      const h = 1 - (2 * (k + 0.5)) / n;
+      const turn = k * 2.39996 + random() * 0.6;
+      const w = Math.sqrt(1 - h * h);
+      const out = new Vector3(w * Math.cos(turn), h, w * Math.sin(turn));
+      const at = out.clone().multiplyScalar(r * (0.62 + random() * 0.36)).multiply(_s.set(1, 0.85, 1)).add(c);
+      const side = new Vector3(random() - 0.5, random() - 0.5, random() - 0.5).cross(out).normalize();
+      const along = side.clone().multiplyScalar(0.95 + random() * 0.3).addScaledVector(out, 0.3);
+      const half = out.clone().cross(side).multiplyScalar(0.5 + random() * 0.14);
+      // light where the crown sees the sky
+      const sky = smooth(-0.9, 1, out.y * 0.6 + (at.y - 3.4) * 0.45);
+      const tone = new Color('#22351b').lerp(_a.set('#567038'), sky * (0.75 + random() * 0.4));
+      sprays.add(at.addScaledVector(along, -0.5), along, half, heart.clone().lerp(c, 0.7), Math.floor(random() * 4), false, tone, tone.clone().multiplyScalar(1.18));
+    }
+  }
+  return { wood: merge(parts), leaves: sprays.build() };
+}
+
+/** A conifer about 7 m tall at scale 1: whorls of drooping boughs round a straight trunk, shorter towards the top. */
+export function coniferGeometry(): TreeParts {
+  const random = rng(17);
+  const parts = [paint(new CylinderGeometry(0.03, 0.2, 6.6, 5, 1, true).translate(0, 3.3, 0), '#46382e', 0.15), paint(new ConeGeometry(0.55, 5.0, 6, 1, true).translate(0, 3.6, 0), '#16241a', 0.2)];
+  const sprays = new Sprays();
+  const whorls = 15;
+  for (let j = 0; j < whorls; j++) {
+    const t = j / (whorls - 1);
+    const y = 1.0 + 5.7 * t;
+    const reach = 1.65 * (1 - t) ** 0.85 + 0.16;
+    const n = t > 0.85 ? 5 : 9;
+    for (let k = 0; k < n; k++) {
+      const turn = (k / n) * Math.PI * 2 + j * 0.7 + (random() - 0.5) * 0.3;
+      const len = reach * (0.82 + random() * 0.32);
+      const out = new Vector3(Math.cos(turn), 0, Math.sin(turn));
+      const along = out.clone().multiplyScalar(len).setY(-len * (0.42 - t * 0.5) + (random() - 0.5) * 0.12);
+      const half = new Vector3(-out.z, 0, out.x).multiplyScalar(Math.max(0.16, len * 0.42));
+      const tone = new Color('#1a2e20').lerp(_a.set('#39583c'), 0.25 + 0.5 * t + random() * 0.3);
+      sprays.add(new Vector3(0, y, 0), along, half, new Vector3(0, y - 1.4, 0), Math.floor(random() * 4), true, tone, tone.clone().multiplyScalar(1.3));
+    }
+  }
+  return { wood: merge(parts), leaves: sprays.build() };
 }
 
 /** Where the trees stand: positions (x, z), scales and yaw, in belts and groves around a clear plot. Deterministic. */
@@ -241,6 +339,8 @@ export function planTrees(s: ResolvedSurroundings): Array<{ x: number; z: number
 /** The exterior of one world. Add {@link group} to the scene; call {@link apply} on every environment change. */
 export class SurroundingsRig {
   readonly group = new Group();
+  /** Leaf pictures for the trees' cards; without them the cards are plain. */
+  foliage: FoliageTextures | null = null;
   private readonly hills = new Group();
   private ranges: Mesh | null = null;
   private readonly look = new RangeLook();
@@ -269,7 +369,7 @@ export class SurroundingsRig {
     return this.resolved !== null;
   }
 
-  /** Draw calls the rig adds (mountain ranges 0 or 1, hills 1 or 2, fields or land 1, trees 1 or 2). */
+  /** Draw calls the rig adds (mountain ranges 0 or 1, hills 1 or 2, fields or land 1, trees 2 or 4). */
   get drawCalls(): number {
     return this.resolved === null ? 0 : (this.ranges ? 1 : 0) + (this.farHills ? 1 : 0) + (this.nearHills ? 1 : 0) + (this.fields ? 1 : 0) + (this.land ? 1 : 0) + this.trees.length;
   }
@@ -391,36 +491,43 @@ export class SurroundingsRig {
     this.setBrightness(this.brightness);
     const plan = planTrees(r);
     if (plan.length > 0) {
-      const makers: Array<{ conifer: boolean; geometry: () => BufferGeometry }> = [
-        { conifer: false, geometry: broadleafGeometry },
-        { conifer: true, geometry: coniferGeometry },
+      const makers: Array<{ conifer: boolean; geometry: () => TreeParts; leaf: FoliageKind }> = [
+        { conifer: false, geometry: broadleafGeometry, leaf: 'broadleaf' },
+        { conifer: true, geometry: coniferGeometry, leaf: 'needles' },
       ];
       for (const kind of makers) {
         const list = plan.filter((p) => p.conifer === kind.conifer);
         if (list.length === 0) continue;
-        const geometry = kind.geometry();
-        this.kinds.push({ geometry, share: list.length });
-        const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
-        const mesh = new InstancedMesh(geometry, material, list.length);
-        mesh.name = kind.conifer ? 'aether:trees-conifer' : 'aether:trees-broadleaf';
-        // The tree transforms are built once. The default static usage avoids
-        // three's unconditional DynamicDrawUsage upload on every render pass.
-        mesh.castShadow = false;
-        mesh.receiveShadow = false;
-        mesh.frustumCulled = false;
-        list.forEach((t, i) => {
-          _q.setFromAxisAngle(_up, t.yaw);
-          _p.set(t.x, land ? landHeight(land, t.x, t.z) : 0, t.z);
-          _s.set(t.scale, t.scale * (0.9 + (t.tone - 0.85) * 0.5), t.scale);
-          _m.compose(_p, _q, _s);
-          mesh.setMatrixAt(i, _m);
-          mesh.setColorAt(i, _c.setRGB(t.tone, t.tone * (0.96 + (t.scale % 0.1)), t.tone * 0.94));
-        });
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        material.color.setScalar(this.brightness);
-        this.trees.push(mesh);
-        this.group.add(mesh);
+        const parts = kind.geometry();
+        for (const [part, geometry] of [['wood', parts.wood], ['leaves', parts.leaves]] as const) {
+          this.kinds.push({ geometry, share: list.length });
+          const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+          if (part === 'leaves' && this.foliage) {
+            material.map = this.foliage.get(kind.leaf);
+            material.alphaTest = 0.5;
+            applyFoliageShading(material);
+          }
+          const mesh = new InstancedMesh(geometry, material, list.length);
+          mesh.name = `aether:trees-${kind.conifer ? 'conifer' : 'broadleaf'}-${part}`;
+          // The tree transforms are built once. The default static usage avoids
+          // three's unconditional DynamicDrawUsage upload on every render pass.
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          mesh.frustumCulled = false;
+          list.forEach((t, i) => {
+            _q.setFromAxisAngle(_up, t.yaw);
+            _p.set(t.x, land ? landHeight(land, t.x, t.z) : 0, t.z);
+            _s.set(t.scale, t.scale * (0.9 + (t.tone - 0.85) * 0.5), t.scale);
+            _m.compose(_p, _q, _s);
+            mesh.setMatrixAt(i, _m);
+            mesh.setColorAt(i, _c.setRGB(t.tone, t.tone * (0.96 + (t.scale % 0.1)), t.tone * 0.94));
+          });
+          mesh.instanceMatrix.needsUpdate = true;
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+          material.color.setScalar(this.brightness);
+          this.trees.push(mesh);
+          this.group.add(mesh);
+        }
       }
     }
   }

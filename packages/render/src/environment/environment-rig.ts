@@ -265,6 +265,7 @@ export class EnvironmentRig {
       this.onAsyncChange?.();
     });
     this.group.name = 'aether:environment';
+    this.surroundings.foliage = materials.foliage;
     this.sun.name = 'sun';
     this.sun.castShadow = shadows;
     this.sun.shadow.bias = -0.0004;
