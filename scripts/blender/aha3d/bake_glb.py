@@ -87,12 +87,14 @@ def volume(part, o):
     return vol
 
 
-def faces_wall(part, world):
-    """True when an open shell, such as a brick without a back, is inside out: it bulges away from its normals, and they look
-    into what it lies on while the room is behind."""
+def inside_out(part):
+    """True when an open shell, such as a brick without a back, bulges away from its normals."""
     rim = [e.verts[0].co for f in part for e in f.edges if e.is_boundary]
-    if volume(part, sum(rim, mathutils.Vector()) / len(rim)) > -0.01 * sum(f.calc_area() for f in part) ** 1.5:
-        return False
+    return volume(part, sum(rim, mathutils.Vector()) / len(rim)) < -0.01 * sum(f.calc_area() for f in part) ** 1.5
+
+
+def faces_wall(part, world):
+    """True when a part looks into what it lies on and has the room behind it."""
     turn = world.to_3x3().inverted_safe().transposed()
     wrong = right = 0.0
     for f in sorted(part, key=lambda f: -f.calc_area())[:100]:
@@ -108,7 +110,7 @@ def face_outward(mesh, world):
     """Turn a mesh's parts that face inward outward: a render hides them, a bake records the dark inside."""
     bm = bmesh.new()
     bm.from_mesh(mesh)
-    inward, seen, opened = [], set(), 0
+    inward, seen, shells = [], set(), []
     for first in bm.faces:
         if first in seen:
             continue
@@ -121,17 +123,20 @@ def face_outward(mesh, world):
                 seen.add(g)
                 stack.append(g)
         if any(e.is_boundary for f in part for e in f.edges):
-            if faces_wall(part, world):
-                inward += part
-                opened += len(part)
+            if inside_out(part):
+                shells.append(part)
             continue
         if volume(part, first.verts[0].co.copy()) < 0:
             inward += part
+    # a wall's bricks were all made alike: something close in front of a few of them does not count
+    facing = [part for part in shells if faces_wall(part, world)]
+    opened = sum(shells if len(facing) > 0.5 * len(shells) else facing, [])
+    inward += opened
     if inward:
         bmesh.ops.reverse_faces(bm, faces=inward)
         bm.to_mesh(mesh)
     bm.free()
-    return opened
+    return len(opened)
 
 
 def cap_triangles(mesh):
