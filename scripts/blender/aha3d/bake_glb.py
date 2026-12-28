@@ -50,6 +50,7 @@ for kind in ('OPTIX', 'CUDA'):
         continue
 scene.cycles.device = os.environ.get('BAKE_DEVICE', 'GPU')
 scene.cycles.samples = SAMPLES
+scene.cycles.sample_clamp_indirect /= 2 ** max(scene.view_settings.exposure, 0)  # the limit on stray bright samples counts before the exposure: unscaled, a room exposed by 4 stops speckles
 scene.cycles.use_denoising = False  # unused by baking, but it would hold GPU memory
 scene.render.bake.margin = 6
 scene.render.bake.margin_type = 'EXTEND'  # not the adjacent face: at a wall's edge that is its sunlit outside
