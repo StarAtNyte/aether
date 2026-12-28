@@ -63,6 +63,7 @@ Seen in the rooms made so far; look for each of them.
 - Clear glass objects vanish in the bake like window panes: give vases a tint in a Principled material.
 - Transparent BSDF bakes black where it is mixed with a surface (water in a bath, a tinted jar). Use Refraction instead, with
   Transparent for shadow rays only, so what lies below stays lit; `fix_glass.py` converts a scene.
+  Keep that Refraction at an IOR of 1: a bent picture is frozen into the texture and makes a clear tumbler look like metal.
 - A night view that is the day's picture dimmed reads as a grey afternoon. Give the World a dark sky of its own at night, with lit
   windows or a moon where they belong.
 - Give turned, pleated and draped things (paper lanterns, hanging clothes, candles) a flat UV layout of their own in real
@@ -101,8 +102,7 @@ Everything in a room must be possible in a real one. Run the checker and work th
 - `INTERSECTS`: fine for joinery (a tenon, a stem in soil, a cornice let into a wall). Everything else rests on, bends round
   or is moved clear of its neighbour; soft things dent where something heavy sits on them.
 - The checker does not see these, so check them by eye: real sizes (seat 430-460 mm, table 720-760, door 2000-2100, worktop 900,
-  socket 300 above the floor), weight (cushions sag, throws hang straight down, books lean on something), glass with thickness
-  and a refraction of about 1.5, mirrors that show the room, no pure black or pure white surfaces, one sun with parallel
+  socket 300 above the floor), weight (cushions sag, throws hang straight down, books lean on something), glass with thickness, mirrors that show the room, no pure black or pure white surfaces, one sun with parallel
   shadows, and lamps with a cable or a believable supply.
 
 Two textile and plant faults that passed a wide view and failed close up: knit, boucle or wool made from cell noise reads as

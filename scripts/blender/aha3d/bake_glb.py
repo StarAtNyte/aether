@@ -77,33 +77,34 @@ sources = sorted(sources, key=lambda ob: ob.name)[shard::shards]
 print(f'BAKE: {len(sources)} objects (shard {shard}/{shards})', flush=True)
 
 def face_outward(mesh):
-    """Turn a closed mesh's inward faces outward: a render hides them, a bake records the dark inside."""
+    """Turn a mesh's closed parts that face inward outward: a render hides them, a bake records the dark inside."""
     bm = bmesh.new()
     bm.from_mesh(mesh)
-    if not any(e.is_boundary for e in bm.edges):
-        inward, seen = [], set()
-        for first in bm.faces:
-            if first in seen:
-                continue
-            seen.add(first)
-            part, stack = [], [first]
-            while stack:
-                f = stack.pop()
-                part.append(f)
-                for g in {g for e in f.edges for g in e.link_faces} - seen:
-                    seen.add(g)
-                    stack.append(g)
-            # signed volume: negative when the part's faces point inward
-            o = first.verts[0].co.copy()
-            vol = 0.0
-            for f in part:
-                c = [v.co - o for v in f.verts]
-                vol += sum(c[0].dot(c[i].cross(c[i + 1])) for i in range(1, len(c) - 1))
-            if vol < 0:
-                inward += part
-        if inward:
-            bmesh.ops.reverse_faces(bm, faces=inward)
-            bm.to_mesh(mesh)
+    inward, seen = [], set()
+    for first in bm.faces:
+        if first in seen:
+            continue
+        seen.add(first)
+        part, stack = [], [first]
+        while stack:
+            f = stack.pop()
+            part.append(f)
+            for g in {g for e in f.edges for g in e.link_faces} - seen:
+                seen.add(g)
+                stack.append(g)
+        if any(e.is_boundary for f in part for e in f.edges):
+            continue
+        # signed volume: negative when the part's faces point inward
+        o = first.verts[0].co.copy()
+        vol = 0.0
+        for f in part:
+            c = [v.co - o for v in f.verts]
+            vol += sum(c[0].dot(c[i].cross(c[i + 1])) for i in range(1, len(c) - 1))
+        if vol < 0:
+            inward += part
+    if inward:
+        bmesh.ops.reverse_faces(bm, faces=inward)
+        bm.to_mesh(mesh)
     bm.free()
 
 
@@ -168,7 +169,7 @@ def clear_glass(mat):
     """True for a window pane's material: nothing but transparency and a reflection."""
     kinds = {n.type for n in (mat.node_tree.nodes if mat and mat.node_tree else ())}
     if 'BSDF_TRANSPARENT' in kinds:
-        return not kinds & {'BSDF_PRINCIPLED', 'BSDF_DIFFUSE', 'BSDF_TRANSLUCENT', 'BSDF_GLASS', 'EMISSION'}
+        return not kinds & {'BSDF_PRINCIPLED', 'BSDF_DIFFUSE', 'BSDF_TRANSLUCENT', 'BSDF_GLASS', 'BSDF_REFRACTION', 'EMISSION'}
     return kinds & {'BSDF_PRINCIPLED'} and all(
         n.inputs['Alpha'].default_value < 0.2 and not n.inputs['Alpha'].is_linked for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
 
