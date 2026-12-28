@@ -306,6 +306,18 @@ def uv_overlap(me, cells=128, samples=4_000_000):
     return float(np.maximum(cover - 1.25, 0).sum() / cover.sum())
 
 
+def lies_flat(me):
+    """True when the bake UVs keep every part about its real size and nothing lies on top of anything else."""
+    flat, real = uv_areas(me)
+    ok = real > 1e-12
+    if not ok.any():
+        return False
+    k = flat[ok] / real[ok]
+    mid = np.median(np.abs(k))
+    good = np.sign(np.median(k)) * k > mid * 0.4
+    return bool(np.abs(flat).sum() > 0.05 and real[ok][good].sum() > 0.985 * real[ok].sum() and uv_overlap(me) < 0.02)
+
+
 def lay_flat(cp, size, hard):
     """Unwrap cloth as whole sheets, cut only at edges sharper than `hard` degrees: a projection cuts every fold into
     strips a texel wide, which speckle. False when the shape does not lie flat (closed or strongly curved)."""
@@ -322,14 +334,34 @@ def lay_flat(cp, size, hard):
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(rotate=True, margin_method='ADD', margin=3 / size)
     bpy.ops.object.mode_set(mode='OBJECT')
-    flat, real = uv_areas(me)
-    ok = real > 1e-12
-    if not ok.any():
+    return lies_flat(me)
+
+
+def own_layout(cp, size):
+    """Use the layout the object was modelled with, such as a cloth's pattern or a turned shape unrolled: a shape that
+    closes on itself has no edge to cut at. A lining is its front mirrored, so mirrored faces move beside the others."""
+    me = cp.data
+    own = next((u for u in me.uv_layers if u.name != 'BakeUV'), None)
+    if own is None:
         return False
-    k = flat[ok] / real[ok]
-    mid = np.median(np.abs(k))
-    good = np.sign(np.median(k)) * k > mid * 0.4
-    return bool(np.abs(flat).sum() > 0.05 and real[ok][good].sum() > 0.985 * real[ok].sum() and uv_overlap(me) < 0.02)
+    uv = np.empty(len(me.loops) * 2, np.float32)
+    own.data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    me.uv_layers['BakeUV'].data.foreach_set('uv', uv.ravel())
+    flat, _ = uv_areas(me)
+    face = np.empty(len(me.loop_triangles), np.int32)
+    me.loop_triangles.foreach_get('polygon_index', face)
+    count = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get('loop_total', count)
+    mirrored = np.repeat(np.bincount(face, flat, len(me.polygons)) < 0, count)
+    uv[mirrored] = uv[mirrored] * (-1, 1) + (2 * uv[:, 0].max() + 1, 0)
+    me.uv_layers['BakeUV'].data.foreach_set('uv', uv.ravel())
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(rotate=True, margin_method='ADD', margin=3 / size)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return lies_flat(me)
 
 
 def unwrap(cp, size):
@@ -338,7 +370,7 @@ def unwrap(cp, size):
     cp.select_set(True)
     bpy.context.view_layer.objects.active = cp
     # a rounded hem has no sharp edge: cut at gentler ones until front and lining come apart
-    flat = len(cp.data.polygons) > 200 and any(lay_flat(cp, size, hard) for hard in (60, 40, 25))
+    flat = len(cp.data.polygons) > 200 and (any(lay_flat(cp, size, hard) for hard in (60, 40, 25)) or own_layout(cp, size))
     if not flat:
         bpy.ops.object.mode_set(mode='EDIT')
         bpy.ops.mesh.select_all(action='SELECT')
