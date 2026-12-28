@@ -14,6 +14,7 @@ import { playtest, toProof, unsupportedReason } from '@aether/playtest';
 import { checkProof, createProof } from '@aether/verifier';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { SHOWCASE } from '../src/showcase/manifest';
+import { TEMPLATE_PUBLISH } from '../src/showcase/publish';
 
 function savedWorld(slug: string): WorldDoc {
   const text = readFileSync(fileURLToPath(new URL(`../public/templates/worlds/${slug}.json`, import.meta.url)), 'utf8');
@@ -44,10 +45,6 @@ const OTHER_BOTS: Record<string, string> = {
   'himalayan-valley': 'scene: an orbit showcase with no goal',
   'lisbon-hills': 'city: a street-level hero view and a drone tour, no goal',
   'rug-exhibition-hall': 'gallery to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
-  'sunlit-living-room': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
-  'winter-library': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
-  'golden-hour-kitchen': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
-  'sage-hotel-bedroom': 'room to walk round, no goal: walkthroughSpawn.test.ts walks it from the spawn on its real colliders',
   'echoes-below': 'standalone game (no world): played through to the win screen in its own repo, games/echoes-below playtest-run and screenshots/playthrough-report.json',
   'kestrel-outpost': 'shooter: packages/agent/test/kestrel-outpost.test.ts fights all five waves to an ending with the weapon',
 };
@@ -59,7 +56,9 @@ beforeAll(async () => {
 describe('every featured world has a player that finishes it', () => {
   it('is covered by the bot or by a named hand-written playtest', () => {
     for (const e of SHOWCASE.filter((x) => x.curation === 'featured')) {
-      const covered = (BOT_PLAYS as readonly string[]).includes(e.slug) || Object.hasOwn(OTHER_BOTS, e.slug);
+      // Photoreal rooms have no goal: walkthroughSpawn.test.ts walks each of them on the surfaces of its GLB.
+      const walked = e.origin === 'room' && TEMPLATE_PUBLISH[e.slug]?.profile === 'walkthrough';
+      const covered = walked || (BOT_PLAYS as readonly string[]).includes(e.slug) || Object.hasOwn(OTHER_BOTS, e.slug);
       expect(covered, `${e.slug} has no playtest`).toBe(true);
     }
   });

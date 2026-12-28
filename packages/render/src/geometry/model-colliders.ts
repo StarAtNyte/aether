@@ -14,6 +14,9 @@ export const MODEL_COLLIDER_MAX_VERTICES = 180_000;
 /** Most triangles taken from one model (a hostile file cannot ask for millions). */
 export const MODEL_COLLIDER_MAX_TRIANGLES = 600_000;
 
+/** In a model over the triangle limit, vertices of a mesh this close (m) become one: far finer than a walk can feel. */
+const MERGE_DISTANCE = 0.05;
+
 const _m = new Matrix4();
 const _inv = new Matrix4();
 const _v = new Vector3();
@@ -38,7 +41,7 @@ function flush(acc: Acc): void {
   acc.idx = [];
 }
 
-function addMesh(mesh: Mesh, toLocal: Matrix4, acc: Acc): void {
+function addMesh(mesh: Mesh, toLocal: Matrix4, acc: Acc, merge: boolean): void {
   const geom = mesh.geometry as BufferGeometry;
   const p = geom.getAttribute('position');
   if (!p || p.count === 0 || (p as { array?: ArrayLike<number> }).array?.length === 0) return;
@@ -48,13 +51,35 @@ function addMesh(mesh: Mesh, toLocal: Matrix4, acc: Acc): void {
   const triCount = Math.floor((index ? index.count : p.count) / 3);
   if (p.count > MODEL_COLLIDER_MAX_VERTICES) return;
   if (acc.pos.length / 3 + p.count > MODEL_COLLIDER_MAX_VERTICES) flush(acc);
-  const base = acc.pos.length / 3;
+  // where each vertex went: its own place, or that of the first vertex in its grid cell
+  const at = new Uint32Array(p.count);
+  const cells = new Map<string, number>();
   for (let i = 0; i < p.count; i++) {
     _v.fromBufferAttribute(p, i).applyMatrix4(_m);
+    const next = acc.pos.length / 3;
+    if (merge) {
+      const cell = `${Math.round(_v.x / MERGE_DISTANCE)},${Math.round(_v.y / MERGE_DISTANCE)},${Math.round(_v.z / MERGE_DISTANCE)}`;
+      const seen = cells.get(cell);
+      if (seen !== undefined) {
+        at[i] = seen;
+        continue;
+      }
+      cells.set(cell, next);
+    }
+    at[i] = next;
     acc.pos.push(_v.x, _v.y, _v.z);
   }
-  for (let t = 0; t < triCount && acc.triangles < MODEL_COLLIDER_MAX_TRIANGLES; t++, acc.triangles++) {
-    for (let k = 0; k < 3; k++) acc.idx.push(base + (index ? index.getX(t * 3 + k) : t * 3 + k));
+  const done = new Set<string>();
+  for (let t = 0; t < triCount && acc.triangles < MODEL_COLLIDER_MAX_TRIANGLES; t++) {
+    const [a, b, c] = [0, 1, 2].map((k) => at[index ? index.getX(t * 3 + k) : t * 3 + k] as number) as [number, number, number];
+    if (merge) {
+      if (a === b || b === c || c === a) continue;
+      const key = [a, b, c].sort((x, y) => x - y).join();
+      if (done.has(key)) continue;
+      done.add(key);
+    }
+    acc.idx.push(a, b, c);
+    acc.triangles++;
   }
 }
 
@@ -66,13 +91,20 @@ export function modelColliderDescs(root: Object3D, entityObject: Object3D = root
   entityObject.updateWorldMatrix(true, true);
   _inv.copy(entityObject.matrixWorld).invert();
   const acc: Acc = { out: [], pos: [], idx: [], triangles: 0 };
+  const meshes: Mesh[] = [];
+  let triangles = 0;
   root.traverse((o) => {
     const mesh = o as Mesh;
     if (mesh.isMesh !== true || (o as { isSkinnedMesh?: boolean }).isSkinnedMesh || (o as { isInstancedMesh?: boolean }).isInstancedMesh) return;
     if (!mesh.material || !solid(mesh.material)) return;
-    if (acc.triangles >= MODEL_COLLIDER_MAX_TRIANGLES) return;
-    addMesh(mesh, _inv, acc);
+    meshes.push(mesh);
+    const geom = mesh.geometry as BufferGeometry;
+    triangles += ((geom.getIndex() ?? geom.getAttribute('position'))?.count ?? 0) / 3;
   });
+  for (const mesh of meshes) {
+    if (acc.triangles >= MODEL_COLLIDER_MAX_TRIANGLES) break;
+    addMesh(mesh, _inv, acc, triangles > MODEL_COLLIDER_MAX_TRIANGLES);
+  }
   flush(acc);
   return acc.out;
 }

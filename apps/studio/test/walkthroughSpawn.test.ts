@@ -2,7 +2,7 @@
  * Play in a walkthrough world starts the human character at the world's spawn. Arch compiles used to put that spawn at
  * y = 0.1 with the ground-floor slab's top at the plinth (0.15 to 0.3 m): the capsule started sunk in the slab, and the
  * controller ground in place under forward input until a jump lifted it out. On the exact shipped world files and their real
- * colliders (generators in the node sandbox), every walkthrough template must:
+ * colliders (generators in the node sandbox, rooms from their GLB), every walkthrough template must:
  *
  * - keep its document spawn out of the geometry (the headless runs use it as is),
  * - settle (as the live game does) to a spot whose capsule is free and on a floor,
@@ -13,10 +13,12 @@ import { fileURLToPath } from 'node:url';
 import { validateWorld, type WorldDoc } from '@aether/core';
 import { CHARACTER_FEEL, CharacterController, initPhysics, PhysicsWorld, settledSpawn } from '@aether/physics';
 import { PLAYER_CAPSULE } from '@aether/playtest';
-import { worldColliderProvider } from '@aether/procgen';
+import { worldColliderProvider, type ColliderDesc } from '@aether/procgen';
 import { createNodeSandbox } from '@aether/procgen/node';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { MODEL_COLLIDER_MAX_TRIANGLES } from '../../../packages/render/src/geometry/model-colliders';
 import { TEMPLATE_PUBLISH } from '../src/showcase/publish';
+import { modelColliderProvider } from './room-model';
 
 const fileOf = (slug: string): string => fileURLToPath(new URL(`../public/templates/worlds/${slug}.json`, import.meta.url));
 const SLUGS = Object.entries(TEMPLATE_PUBLISH)
@@ -35,6 +37,7 @@ beforeAll(async () => {
 });
 
 const DT = 1 / 60;
+const trianglesOf = (descs: ColliderDesc[]): number => descs.reduce((n, d) => n + (d.kind === 'trimesh' ? d.indices.length / 3 : 0), 0);
 /** Bottom band of the capsule allowed to touch the floor (m). */
 const TOUCH = 0.005;
 
@@ -51,7 +54,15 @@ describe.each(SLUGS)('%s: Play from the spawn', (slug) => {
     const sandbox = createNodeSandbox({ timeoutMs: 60_000 });
     let pw: PhysicsWorld | null = null;
     try {
-      pw = await PhysicsWorld.create(world, { colliders: await worldColliderProvider(world, sandbox) });
+      const generated = await worldColliderProvider(world, sandbox);
+      const models = await modelColliderProvider(world);
+      for (const e of Object.values(world.entities)) {
+        if (e.shape.kind !== 'model' || e.physics?.collider !== 'trimesh') continue;
+        const n = trianglesOf(models(e) ?? []);
+        expect(n, `${slug}: ${e.id} has no surfaces to walk on`).toBeGreaterThan(0);
+        expect(n, `${slug}: ${e.id} is over the collision limit, so part of it is not solid`).toBeLessThan(MODEL_COLLIDER_MAX_TRIANGLES);
+      }
+      pw = await PhysicsWorld.create(world, { colliders: (e) => generated(e) ?? models(e) });
       const { radius, height } = PLAYER_CAPSULE;
       const spawn = world.player.spawn;
       expect(pw.capsuleFree(spawn, radius, height, TOUCH), `${slug}: the document spawn ${spawn.join(', ')} is inside geometry`).toBe(true);
@@ -70,6 +81,7 @@ describe.each(SLUGS)('%s: Play from the spawn', (slug) => {
             pw.stepFixed();
           }
           const end = ch.position;
+          expect(end[1], `${slug}: fell through the floor heading ${yawDeg}`).toBeGreaterThan(start[1] - 2);
           best.push(Math.hypot(end[0] - start[0], end[2] - start[2]));
         } finally {
           ch.dispose();
