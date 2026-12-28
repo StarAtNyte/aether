@@ -52,7 +52,7 @@ if 'outside' in room:
     entities['outside'] = model('outside', 'Outdoor view', ['scenery', 'aha3d', 'nocollide', 'backdrop'], room['outside'])
 for eid, bounds in room['pieces'].items():
     was = old[eid]
-    tags = [t for t in was['tags'] if t not in ('arch', 'furniture', 'placed')] + ['aha3d']
+    tags = [t for t in was['tags'] if t not in ('arch', 'furniture', 'placed', 'aha3d')] + ['aha3d']
     entities[eid] = model(eid, was['name'], tags, bounds, was, None if eid.startswith(('wall-rug', 'rug-')) else solid('trimesh'))
 world['entities'] = entities
 

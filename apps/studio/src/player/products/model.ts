@@ -17,6 +17,7 @@ export interface ProductWorld {
     >
   >;
   guide?: unknown;
+  player?: { weapon?: unknown };
 }
 
 /** Window events of the cards (the guide sends and listens to them). */
@@ -62,6 +63,26 @@ export interface ProductCard {
   action: { label: "Buy" | "Enquire"; url: string; mail: boolean } | null;
   /** Show "Ask the guide" (the world has a guide). */
   askGuide: boolean;
+}
+
+/** Pointer travel (px) above which a press turned the view and was not a click: a mouse, a finger. */
+const CLICK_SLOP = 6;
+const TAP_SLOP = 12;
+
+/** True when a press that travelled by (dx, dy) was a click or a tap. */
+export function isClick(dx: number, dy: number, touch: boolean): boolean {
+  return Math.hypot(dx, dy) <= (touch ? TAP_SLOP : CLICK_SLOP);
+}
+
+/** What a visitor on foot points with (client px): the free mouse, else the middle of the view. */
+export function aimPoint(
+  view: { left: number; top: number; width: number; height: number },
+  mouse: { x: number; y: number } | null,
+  captured: boolean,
+): { x: number; y: number } {
+  return mouse && !captured
+    ? mouse
+    : { x: view.left + view.width / 2, y: view.top + view.height / 2 };
 }
 
 const text = (s: string | undefined): string | undefined => {

@@ -8,8 +8,10 @@ import { describe, expect, it } from "vitest";
 import { validateWorld } from "@aether/core";
 import { PICK_EVENT } from "../src/player/explore";
 import {
+  aimPoint,
   ASK_GUIDE_EVENT,
   hasProducts,
+  isClick,
   PICK_ENTITY_EVENT,
   productCard,
   productOwner,
@@ -143,5 +145,23 @@ describe("Rug Exhibition Hall catalogue", () => {
       expect(c.details!.length).toBeGreaterThan(20);
       expect(c.action).toBeNull();
     }
+  });
+});
+
+describe("products on foot", () => {
+  const view = { left: 10, top: 20, width: 800, height: 600 };
+
+  it("points with the free mouse, and with the middle of the view while the mouse is captured or away", () => {
+    const mouse = { x: 50, y: 60 };
+    expect(aimPoint(view, mouse, false)).toEqual(mouse);
+    expect(aimPoint(view, mouse, true)).toEqual({ x: 410, y: 320 });
+    expect(aimPoint(view, null, false)).toEqual({ x: 410, y: 320 });
+  });
+
+  it("tells a click from a turn of the view, with more room for a finger", () => {
+    expect(isClick(3, -4, false)).toBe(true);
+    expect(isClick(8, 6, false)).toBe(false);
+    expect(isClick(8, 6, true)).toBe(true);
+    expect(isClick(0, 13, true)).toBe(false);
   });
 });
