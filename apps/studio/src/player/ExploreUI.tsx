@@ -4,7 +4,7 @@
  * glass style; touch friendly (44 px targets on phones).
  */
 import { memo, useState, type ReactElement } from 'react';
-import { hourLabel, TIME_PRESETS } from '../state/archUi';
+import { bakedPreset, BAKED_TIME_PRESETS, hourLabel, TIME_PRESETS } from '../state/archUi';
 import type { Experience } from './experience';
 import type { ExploreController, ExploreState } from './explore';
 
@@ -21,6 +21,8 @@ function stopLabel(name: string | undefined, i: number, exp: Experience): string
 export const ExploreBar = memo(function ExploreBar({ state, ctrl, exp, onPlay, canPlay }: { state: ExploreState; ctrl: ExploreController; exp: Experience; onPlay: () => void; canPlay: boolean }): ReactElement {
   const [timeOpen, setTimeOpen] = useState(false);
   const inside = state.view === 'dollhouse' || state.view === 'plan';
+  // a baked room's sun stands still: a choice of times, no slider
+  const baked = ctrl.bakedHour === null ? null : bakedPreset(state.hour ?? ctrl.bakedHour);
   if (state.photo) {
     return (
       <div className="pl-photo" role="toolbar" aria-label="Photo mode">
@@ -92,20 +94,22 @@ export const ExploreBar = memo(function ExploreBar({ state, ctrl, exp, onPlay, c
       )}
       <div className="pl-xbar__group pl-xbar__time">
         <button type="button" className={`pl-xbtn pl-xbtn--label${state.hour !== null ? ' is-on' : ''}`} aria-expanded={timeOpen} title="Time of day (1–4)" onClick={() => setTimeOpen(!timeOpen)}>
-          ☀ {state.hour === null ? 'Time' : hourLabel(state.hour)}
+          ☀ {baked ? baked.label : state.hour === null ? 'Time' : hourLabel(state.hour)}
         </button>
         {timeOpen && (
           <div className="pl-xpop" role="group" aria-label="Time of day">
-            <input type="range" aria-label="Time of day" min={5} max={23} step={0.1} value={state.hour ?? 14} onChange={(e) => ctrl.setHour(Number(e.target.value), true)} onPointerUp={(e) => ctrl.setHour(Number((e.target as HTMLInputElement).value))} />
+            {!baked && <input type="range" aria-label="Time of day" min={5} max={23} step={0.1} value={state.hour ?? 14} onChange={(e) => ctrl.setHour(Number(e.target.value), true)} onPointerUp={(e) => ctrl.setHour(Number((e.target as HTMLInputElement).value))} />}
             <div className="pl-xpop__chips">
-              {TIME_PRESETS.map((p) => (
-                <button key={p.key} type="button" className={`pl-chip${state.hour === p.hour ? ' is-on' : ''}`} onClick={() => ctrl.setHour(p.hour)}>
+              {(baked ? BAKED_TIME_PRESETS : TIME_PRESETS).map((p) => (
+                <button key={p.key} type="button" className={`pl-chip${(baked ? baked === p : state.hour === p.hour) ? ' is-on' : ''}`} onClick={() => ctrl.setHour(p.hour)}>
                   {p.label}
                 </button>
               ))}
-              <button type="button" className="pl-chip" disabled={state.hour === null} onClick={() => ctrl.setHour(null)}>
-                As built
-              </button>
+              {!baked && (
+                <button type="button" className="pl-chip" disabled={state.hour === null} onClick={() => ctrl.setHour(null)}>
+                  As built
+                </button>
+              )}
             </div>
           </div>
         )}

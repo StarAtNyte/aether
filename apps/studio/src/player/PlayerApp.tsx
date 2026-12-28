@@ -37,7 +37,7 @@ import { browserSettingsStorage, defaultSettings, loadSettings, qualityPlan, QUA
 import { experienceFor, keyAction, keyHint, type Experience, type PlayerPhase } from './experience';
 import type { ExploreController, ExploreState } from './explore';
 import type { CookView, ViewStopPose } from '@aether/render';
-import { TIME_PRESETS } from '../state/archUi';
+import { timePresets } from '../state/archUi';
 import type { StoryOverlay, StoryRunner } from './story-runner';
 import type { StoryAudio } from './story-audio';
 import { playStartAfterStory, storyCast } from './story';
@@ -47,7 +47,6 @@ import { xrBootBackend } from './xr/support';
 import { VRButton } from './xr/VRButton';
 
 /** Hour of each time-of-day key (Digit1 … Digit4). */
-const TIME_PRESETS_BY_DIGIT: Readonly<Record<string, number>> = Object.freeze(Object.fromEntries(TIME_PRESETS.map((p) => [`Digit${p.key}`, p.hour])));
 
 type Phase = PlayerPhase;
 /** The lazily loaded explore module (controller and bar). */
@@ -1128,8 +1127,8 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
           if (ctrl) ctrl.setPhoto(!ctrl.snapshot.photo);
           break;
         case 'time': {
-          const preset = TIME_PRESETS_BY_DIGIT[e.code];
-          if (ctrl && preset !== undefined) ctrl.setHour(preset);
+          const preset = timePresets(world).find((p) => e.code === `Digit${p.key}`);
+          if (ctrl && preset) ctrl.setHour(preset.hour);
           break;
         }
       }

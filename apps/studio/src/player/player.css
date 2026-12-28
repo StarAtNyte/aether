@@ -932,7 +932,7 @@ kbd {
   left: 50%;
   display: grid;
   gap: 10px;
-  width: 280px;
+  width: 300px;
   padding: 14px;
   border: 1px solid var(--edge);
   border-radius: 14px;

@@ -17,7 +17,7 @@ import type { Vec3, ViewStop } from '@aether/core';
 import type { ViewStopPose } from '@aether/render';
 import { easeInOutCubic } from '@aether/render';
 import type { Simulation } from '../engine/Simulation';
-import { skyForHour } from '../state/archUi';
+import { hasBakedLight, skyForHour } from '../state/archUi';
 import type { Experience } from './experience';
 import { FADE_DISTANCE, forwardOf, glideDestination, glideSeconds, needsFade, STEP_DOWN, turn, WALK_EYE, walkStep, yawPitch, type WalkProbe } from './walk';
 
@@ -1092,6 +1092,12 @@ export class ExploreController {
     if (on) this.sim.viewPreset('top');
     else void this.sim.frameWorld({ buildingsOnly: true });
     this.set({ view: on ? 'plan' : 'dollhouse' });
+  }
+
+  /** The hour a baked room opens at; null in a world whose sun moves. */
+  get bakedHour(): number | null {
+    const world = this.sim.syncedWorld;
+    return hasBakedLight(world) ? (world?.environment.timeOfDay ?? 12) : null;
   }
 
   /** Time of day (null: as built); `live` while the slider is dragged. */

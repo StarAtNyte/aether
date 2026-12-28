@@ -19,7 +19,7 @@
 import { worldTransform, type EntityId, type Json, type Vec3, type WorldDoc } from '@aether/core';
 import type { StoreApi } from 'zustand/vanilla';
 import type { StudioState } from '../state/store';
-import { skyForHour, TIME_PRESETS } from '../state/archUi';
+import { skyForHour, timePresets } from '../state/archUi';
 import type { Simulation } from './Simulation';
 
 /** Reach (metres) of E at a light switch. */
@@ -181,7 +181,7 @@ export class Walkthrough {
     const st = this.host.store.getState();
     if (st.mode !== 'play') return;
     const key = e.key.toLowerCase();
-    const preset = TIME_PRESETS.find((p) => p.key === key);
+    const preset = timePresets(this.sim.syncedWorld).find((p) => p.key === key);
     if (preset) {
       this.setHour(preset.hour, preset.label);
       return;

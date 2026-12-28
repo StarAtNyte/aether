@@ -119,6 +119,29 @@ export const TIME_PRESETS: ReadonlyArray<{ key: string; label: string; hour: num
   { key: '4', label: 'Night', hour: 22 },
 ]);
 
+/** The times of a baked room (Blender's light, the sun in one place): only the ones that look different. */
+export const BAKED_TIME_PRESETS: typeof TIME_PRESETS = Object.freeze([
+  { key: '1', label: 'Day', hour: 13 },
+  { key: '2', label: 'Sunset', hour: 18.1 },
+  { key: '3', label: 'Dusk', hour: 19.2 },
+  { key: '4', label: 'Night', hour: 22 },
+]);
+
+/** True for a room whose light is baked (`scripts/blender/aha3d`): its sun does not move, so it gets presets and no slider. */
+export function hasBakedLight(world: { entities: Record<string, { tags: readonly string[] }> } | null | undefined): boolean {
+  return Object.values(world?.entities ?? {}).some((e) => e.tags.includes('aha3d'));
+}
+
+/** The time presets a world offers (keys 1 to 4). */
+export function timePresets(world: Parameters<typeof hasBakedLight>[0]): typeof TIME_PRESETS {
+  return hasBakedLight(world) ? BAKED_TIME_PRESETS : TIME_PRESETS;
+}
+
+/** The baked preset nearest to an hour. */
+export function bakedPreset(hour: number): (typeof TIME_PRESETS)[number] {
+  return BAKED_TIME_PRESETS.reduce((a, b) => (Math.abs(b.hour - hour) < Math.abs(a.hour - hour) ? b : a));
+}
+
 /** Label of a sun hour ("14:30"). */
 export function hourLabel(hour: number): string {
   const h = finite(hour) ? Math.max(0, Math.min(24, hour)) : 12;

@@ -10,6 +10,7 @@ import { useStudio, useUI, useWorld } from '../app/context';
 import { formatHour } from '../lib/worldChroma';
 import { formatValue } from '../lib/ruleFormat';
 import { Icon } from '../components/Icon';
+import { bakedPreset, BAKED_TIME_PRESETS, hasBakedLight } from '../state/archUi';
 import { ColorField, FieldRow, NumberField, Section, SelectField, SliderField, Switch, Toggle } from '../components/fields';
 import { entityKind, MultiInspector, ObjectInspector } from '../components/panels/Inspector';
 import { PanelHeader } from './Panels';
@@ -44,11 +45,16 @@ const SceneInspector = memo(function SceneInspector({ playing }: { playing: bool
         </FieldRow>
         {hasClock && (
           <FieldRow label="Time">
+            {hasBakedLight(world) ? (
+              // the light is baked with the sun in one place: a choice of times, no slider
+              <SelectField label="Time of day" value={bakedPreset(env.timeOfDay ?? 12).label} options={BAKED_TIME_PRESETS.map((p) => p.label)} disabled={playing} onChange={(v) => setEnv({ sky: 'day', timeOfDay: BAKED_TIME_PRESETS.find((p) => p.label === v)!.hour }, `Time of day: ${v}`)} />
+            ) : (
             <SliderField label="Time of day" value={env.timeOfDay ?? 12} min={0} max={24} step={0.25} disabled={playing} format={formatHour} onPreview={(v) => (v === null ? studio.endEnvironmentPreview(true) : studio.previewEnvironment({ timeOfDay: v }))} onCommit={(v) => {
                 // One edit when the slider is let go; the frames in between were previews.
                 studio.endEnvironmentPreview(false);
                 setEnv({ timeOfDay: v }, `Time of day ${formatHour(v)}`);
               }} />
+            )}
           </FieldRow>
         )}
         <FieldRow label="Weather">

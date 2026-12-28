@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPatches, createWorld, History, type WorldDoc } from '@aether/core';
 import { applyArchOps, checkBuildings } from '@aether/arch';
 import { planArch } from '../../../packages/agent/src/providers/mock/arch';
-import { DEFAULT_ARCH_UI, hourLabel, mergeArchUi, SECTION_RANGE, sectionLevel, skyForHour, TIME_PRESETS } from '../src/state/archUi';
+import { bakedPreset, DEFAULT_ARCH_UI, hourLabel, mergeArchUi, SECTION_RANGE, sectionLevel, skyForHour, TIME_PRESETS, timePresets } from '../src/state/archUi';
 import { areaLabel, clampZoom, closesPolygon, dragRect, fitPlan, lengthLabel, outlineArea, panBy, pathOf, PLAN_ZOOM, roomColors, viewBox, zoomAt } from '../src/lib/planView';
 import { nearestTarget, nextVariant, roomToggle, walkIndex, type WalkTarget } from '../src/engine/walkthrough';
 import { ArchController, initialViewFor, type ArchHost } from '../src/engine/arch';
@@ -346,5 +346,14 @@ describe('ArchController', () => {
     h.store.getState().setMode('edit');
     expect(h.store.getState().arch).toMatchObject({ walls: 'down', xray: true, section: 1.2, plan: true, photo: false });
     c.dispose();
+  });
+});
+
+describe('time presets', () => {
+  it('gives a baked room its own times, and leaves worlds with a moving sun theirs', () => {
+    const baked = { entities: { room: { tags: ['scenery', 'aha3d'] } } };
+    expect(timePresets(baked).map((p) => p.label)).toEqual(['Day', 'Sunset', 'Dusk', 'Night']);
+    expect(timePresets({ entities: { house: { tags: ['arch'] } } })).toBe(TIME_PRESETS);
+    expect([12, 18.25, 19.5, 23].map((h) => bakedPreset(h).label)).toEqual(['Day', 'Sunset', 'Dusk', 'Night']);
   });
 });
