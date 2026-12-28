@@ -673,7 +673,8 @@ def backdrop(name):
     scene.camera = pano
     r = scene.render
     size = r.resolution_x, r.resolution_y, r.resolution_percentage
-    r.resolution_x, r.resolution_y, r.resolution_percentage = 4096, 2048, 100
+    width = int(os.environ.get('BAKE_BACKDROP', 4096))  # 8192 where trees fill the windows
+    r.resolution_x, r.resolution_y, r.resolution_percentage = width, width // 2, 100
     r.use_border = False
     r.film_transparent = False
     scene.cycles.samples = 8

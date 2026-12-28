@@ -12,6 +12,7 @@
 # BAKE_BATCH objects the textures are saved in OUT_DIR/unfinished: run the same command again after a failure and it goes on
 # from there. One bake runs at a time.
 # BAKE_DENSITY (texels per metre, 400), BAKE_SAMPLES (400), BAKE_BATCH (objects per call, 40), BAKE_PARTS (4), BAKE_JOBS (at most, 6).
+# BAKE_BACKDROP: width of the picture of the World behind the windows (4096; 8192 where trees fill them).
 set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/settings.sh"
 if [ -n "${NIGHT_OF:-}" ]; then out="$1"; scene="$NIGHT_OF/source.blend"; entities=; name=night; export BAKE_NIGHT_ONLY=1
