@@ -8,7 +8,7 @@ export interface HostedModel {
 }
 
 /** Used when the request names no model, or one that is not offered. */
-export const HOSTED_DEFAULT_MODEL = 'claude-sonnet-5-5';
+export const HOSTED_DEFAULT_MODEL = 'claude-opus-5-6';
 
 export const HOSTED_MODELS: readonly HostedModel[] = Object.freeze([
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
