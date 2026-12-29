@@ -6,7 +6,8 @@ Every visible mesh is copied with modifiers applied and its original transform, 
 Smart-UV layer and its own texture, and baked (Cycles, GPU, many objects per bake call) with
 all of its light: diffuse, glossy, transmission and emission. Glossy and transmission depend on
 the view, so they are baked as seen from the scene camera (the photo's viewpoint): metal, mirrors
-and glass look right from there and keep that reflection when the visitor walks. Textures are saved through the scene's colour management (exposure, white
+and glass look right from there and keep that reflection when the visitor walks; what faces away from
+that camera loses its shine instead (fade_far_side). Textures are saved through the scene's colour management (exposure, white
 balance, view transform), so the browser shows what a render shows. The copies get one material
 each and are exported with the scene camera. The source .blend is never saved.
 """
@@ -52,8 +53,7 @@ scene.cycles.device = os.environ.get('BAKE_DEVICE', 'GPU')
 scene.cycles.samples = SAMPLES
 scene.cycles.sample_clamp_indirect /= 2 ** max(scene.view_settings.exposure, 0)  # the limit on stray bright samples counts before the exposure: unscaled, a room exposed by 4 stops speckles
 scene.cycles.use_denoising = False  # unused by baking, but it would hold GPU memory
-scene.render.bake.margin = 6
-scene.render.bake.margin_type = 'EXTEND'  # not the adjacent face: at a wall's edge that is its sunlit outside
+scene.render.bake.margin = 0  # fill_gaps goes on past the edges: Blender's margin draws the noise there out into streaks
 scene.render.bake.use_pass_direct = True
 scene.render.bake.use_pass_indirect = True
 if scene.camera:
@@ -248,9 +248,10 @@ def clear_glass(mat):
         n.inputs['Alpha'].default_value < 0.2 and not n.inputs['Alpha'].is_linked for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
 
 
-def fill_gaps(rgb):
-    """Give texels no face covered (islands smaller than a texel) their neighbours' colour, coarse to fine."""
-    w = (rgb.max(2, keepdims=True) > 0).astype(np.float32)
+def fill_gaps(rgb, covered=None):
+    """Give texels no face covered their neighbours' colour, coarse to fine and smooth: a hard edge beside an island would
+    pass for detail when the noise is taken out."""
+    w = ((rgb.max(2) > 0) if covered is None else covered)[:, :, None].astype(np.float32)
     levels = [(rgb * w, w)]
     while levels[-1][0].shape[0] > 1:
         c, w = (v.reshape(v.shape[0] // 2, 2, v.shape[1] // 2, 2, -1).sum((1, 3)) for v in levels[-1])
@@ -258,25 +259,25 @@ def fill_gaps(rgb):
     c, w = levels.pop()
     out = c / np.maximum(w, 1e-9)
     for c, w in reversed(levels):
-        up = out.repeat(2, 0).repeat(2, 1)
-        out = np.where(w > 0, c / np.maximum(w, 1e-9), up)
+        out = out.repeat(2, 0).repeat(2, 1)
+        for axis in (0, 1):
+            out = (np.roll(out, 1, axis) + out + np.roll(out, -1, axis)) / 3
+        out = np.where(w > 0, c / np.maximum(w, 1e-9), out)
     return out
 
 
 _dn = {}
 
 
-def denoise(rgb, colour):
-    """Open Image Denoise on a scene-linear (h, w, 3) image, through a compositor-only scene. `colour`: the surface's own
-    colour without light, which tells weave and grain from noise."""
+def denoise(rgb):
+    """Open Image Denoise on a scene-linear (h, w, 3) image, through a compositor-only scene."""
     h, w = rgb.shape[:2]
     if not _dn:
         sc = bpy.data.scenes.new('denoise')
         ng = bpy.data.node_groups.new('denoise', 'CompositorNodeTree')
         ng.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
-        src, guide, dn, out = (ng.nodes.new(k) for k in ('CompositorNodeImage', 'CompositorNodeImage', 'CompositorNodeDenoise', 'NodeGroupOutput'))
+        src, dn, out = (ng.nodes.new(k) for k in ('CompositorNodeImage', 'CompositorNodeDenoise', 'NodeGroupOutput'))
         ng.links.new(src.outputs[0], dn.inputs['Image'])
-        ng.links.new(guide.outputs[0], dn.inputs['Albedo'])
         ng.links.new(dn.outputs[0], out.inputs[0])
         sc.compositing_node_group = ng
         sc.render.engine = 'BLENDER_WORKBENCH'
@@ -285,14 +286,11 @@ def denoise(rgb, colour):
         sc.render.image_settings.file_format = 'OPEN_EXR'
         sc.render.image_settings.color_depth = '32'
         sc.render.resolution_percentage = 100
-        _dn.update(scene=sc, src=src, guide=guide)
+        _dn.update(scene=sc, src=src)
     sc = _dn['scene']
-    ims = []
-    for node, a in (('src', rgb), ('guide', colour)):
-        im = bpy.data.images.new('dn_' + node, w, h, float_buffer=True)
-        im.pixels.foreach_set(np.concatenate([a, np.ones((h, w, 1), np.float32)], 2).astype(np.float32).ravel())
-        _dn[node].image = im
-        ims.append(im)
+    im = bpy.data.images.new('dn_src', w, h, float_buffer=True)
+    im.pixels.foreach_set(np.concatenate([rgb, np.ones((h, w, 1), np.float32)], 2).astype(np.float32).ravel())
+    _dn['src'].image = im
     sc.render.resolution_x, sc.render.resolution_y = w, h
     sc.render.filepath = os.path.join(TMP, 'dn.exr')
     bpy.ops.render.render(write_still=True, scene=sc.name)
@@ -300,9 +298,34 @@ def denoise(rgb, colour):
     a = np.empty(w * h * 4, np.float32)
     got.pixels.foreach_get(a)
     bpy.data.images.remove(got)
-    for im in ims:
-        bpy.data.images.remove(im)
+    bpy.data.images.remove(im)
     return a.reshape(h, w, 4)[:, :, :3]
+
+
+def fade_far_side(mat, eye):
+    """Take the shine off what faces away from the camera at `eye`: seen from behind, every surface is a mirror for the
+    sky, and the bake would keep that as white tile edges and rusty cutlery."""
+    nt = mat.node_tree
+    new, link = nt.nodes.new, nt.links.new
+    for bsdf in [n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED']:
+        geo, to_eye, unit, dot, fade = (new(f'ShaderNode{k}') for k in ('NewGeometry', 'VectorMath', 'VectorMath', 'VectorMath', 'MapRange'))
+        to_eye.operation, unit.operation, dot.operation = 'SUBTRACT', 'NORMALIZE', 'DOT_PRODUCT'
+        to_eye.inputs[0].default_value = eye
+        link(geo.outputs['Position'], to_eye.inputs[1])
+        link(to_eye.outputs[0], unit.inputs[0])
+        link(unit.outputs[0], dot.inputs[0])
+        link(geo.outputs['Normal'], dot.inputs[1])
+        fade.interpolation_type = 'SMOOTHSTEP'
+        fade.inputs['From Max'].default_value = 0.2
+        link(dot.outputs['Value'], fade.inputs['Value'])
+        for name in ('Specular IOR Level', 'Coat Weight', 'Metallic'):
+            sock, mul = bsdf.inputs[name], new('ShaderNodeMath')
+            mul.operation = 'MULTIPLY'
+            mul.inputs[0].default_value = sock.default_value
+            if sock.is_linked:
+                link(sock.links[0].from_socket, mul.inputs[0])
+            link(fade.outputs[0], mul.inputs[1])
+            link(mul.outputs[0], sock)
 
 
 # 1. copies, UVs, bake images and temporary materials
@@ -346,6 +369,8 @@ for ob in sources:
         m.use_nodes = True
         node = m.node_tree.nodes.new('ShaderNodeTexImage')
         node.image = img
+        if scene.camera and not glass:
+            fade_far_side(m, scene.camera.matrix_world.translation)
         m.node_tree.nodes.active = node
         mesh.materials[i] = m
         temp.append(m)
@@ -388,10 +413,17 @@ def uv_overlap(me, cells=128, samples=4_000_000):
 
 
 def lies_flat(me):
-    """True when the bake UVs keep every part about its real size and nothing lies on top of anything else."""
+    """True when the bake UVs keep every part about its real size, nothing lies on top of anything else, and most corners
+    are whole: an orange cut into a patch per face lies flat too, but bleeds at every border."""
     flat, real = uv_areas(me)
     ok = real > 1e-12
     if not ok.any():
+        return False
+    vert = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get('vertex_index', vert)
+    uv = np.empty(len(me.loops) * 2, np.float32)
+    me.uv_layers['BakeUV'].data.foreach_get('uv', uv)
+    if len(np.unique(np.column_stack([vert, uv.reshape(-1, 2).round(5)]), axis=0)) > 2 * len(np.unique(vert)):
         return False
     k = flat[ok] / real[ok]
     mid = np.median(np.abs(k))
@@ -455,6 +487,7 @@ def unwrap(cp, size):
     if not flat:
         bpy.ops.object.mode_set(mode='EDIT')
         bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.mark_seam(clear=True)  # those of lay_flat
         # a gap of a few texels, added rather than scaled: scaled gaps let fringe threads crowd out the rug
         bpy.ops.uv.smart_project(angle_limit=math.radians(66), margin_method='ADD', island_margin=3 / size)
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -487,9 +520,13 @@ for k, (cp, img, temp, size) in enumerate(jobs):
         before, (used, _) = used, unwrap(cp, size)
         print(f'BAKE: cut {cp.name}, texture used {before:.0%} -> {used:.0%}', flush=True)
     area = sum(p.area for p in cp.data.polygons) * abs(math.prod(cp.matrix_world.to_scale())) ** (2 / 3)
-    if size < 2048 and 'bake_px' not in cp and size * math.sqrt(used / max(area, 1e-9)) < DENSITY * 0.6:  # folds and gaps left it blurred
-        img.scale(size * 2, size * 2)
-        jobs[k] = (cp, img, temp, size * 2)
+    sharp = DENSITY * 0.6 * min(max(2 / max(cp.dimensions), 1), 8)  # small things are looked at from close by
+    new = size
+    while new < 2048 and 'bake_px' not in cp and new * math.sqrt(used / max(area, 1e-9)) < sharp:  # folds and gaps left it blurred
+        new *= 2
+    if new > size:
+        img.scale(new, new)
+        jobs[k] = (cp, img, temp, new)
 print(f'BAKE: prepared {len(jobs)} copies in {time.time() - t0:.0f}s', flush=True)
 
 # hide sources from rendering so copies do not double-occlude; copies stand in for them
@@ -539,8 +576,65 @@ def bake_all(what, step=BATCH, **kind):
         print(f'BAKE: {what} {len(jobs) - len(todo) + min(b + step, len(todo))}/{len(jobs)} at {time.time() - t0:.0f}s', flush=True)
 
 
+def bake_buried():
+    """Which texels lie inside something large. A wall is often a shell without a bottom: daylight floods the floor under
+    it, and that white would show as a line along the wall's foot. Here nothing gives light but the large surfaces, red on
+    their back and green on their front, so a buried texel comes out red."""
+    glow = bpy.data.materials.new('buried')
+    glow.use_nodes = True
+    nt = glow.node_tree
+    nt.nodes.clear()
+    geo, tint, emit, matte, both, out = (nt.nodes.new(f'ShaderNode{k}') for k in ('NewGeometry', 'Mix', 'Emission', 'BsdfDiffuse', 'AddShader', 'OutputMaterial'))
+    tint.data_type = 'RGBA'
+    tint.inputs[6].default_value, tint.inputs[7].default_value = (0, 1, 0, 1), (1, 0, 0, 1)
+    matte.inputs['Color'].default_value = (1, 1, 1, 1)
+    for a, b in ((geo.outputs['Backfacing'], tint.inputs[0]), (tint.outputs[2], emit.inputs['Color']), (emit.outputs[0], both.inputs[0]),
+                 (matte.outputs[0], both.inputs[1]), (both.outputs[0], out.inputs['Surface'])):
+        nt.links.new(a, b)
+    room = bpy.data.scenes.new('buried')
+    room.render.engine = 'CYCLES'
+    room.cycles.device = scene.cycles.device
+    room.cycles.samples = 64
+    room.cycles.use_denoising = False
+    room.cycles.max_bounces = room.cycles.diffuse_bounces = 1
+    room.render.bake.margin = scene.render.bake.margin
+    names = {cp.name for cp, *_ in jobs}
+    for ob in [ob for ob in scene.objects if ob.type in GEOM and ob.visible_get() and not ob.hide_render and ob.name not in names]:
+        if max(ob.dimensions) < 1.5:
+            continue
+        mesh = bpy.data.meshes.new_from_object(ob.evaluated_get(depsgraph), depsgraph=depsgraph)  # a wall of another part
+        face_outward(mesh, ob.matrix_world)
+        mesh.materials.clear()
+        mesh.materials.append(glow)
+        stand = bpy.data.objects.new('stand', mesh)
+        stand.matrix_world = ob.matrix_world.copy()
+        room.collection.objects.link(stand)
+    for cp, img, temp, _ in jobs:
+        mat = glow.copy()
+        mat.node_tree.nodes.active = node = mat.node_tree.nodes.new('ShaderNodeTexImage')
+        node.image = img
+        for i in range(len(temp)):
+            cp.data.materials[i] = mat
+        cp['seen'] = [cp.visible_diffuse, cp.visible_shadow]
+        cp.visible_diffuse = cp.visible_shadow = max(cp.dimensions) >= 1.5  # not a lampshade around its bulb
+        room.collection.objects.link(cp)
+    bpy.context.window.scene = room
+    bake_all('buried', type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'})
+    bpy.context.window.scene = scene
+    for cp, _, temp, _ in jobs:
+        for i, m in enumerate(temp):
+            cp.data.materials[i] = m
+        cp.visible_diffuse, cp.visible_shadow = (bool(v) for v in cp['seen'])
+        del cp['seen']
+    for ob in [ob for ob in room.objects if ob.name not in names]:
+        bpy.data.meshes.remove(ob.data)
+    bpy.data.scenes.remove(room)
+
+
 LIT = dict(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'})
 opacities = {cp.name: bake_opacity(cp, img, temp, size) for cp, img, temp, size in jobs if all('glass' in m for m in temp)}
+
+bake_buried()
 
 # 2. bake in batches
 if not NIGHT_ONLY:
@@ -586,7 +680,6 @@ def bake_colours():
     bare.cycles.samples = 16
     bare.cycles.use_denoising = False
     bare.render.bake.margin = scene.render.bake.margin
-    bare.render.bake.margin_type = scene.render.bake.margin_type
     for cp, *_ in jobs:
         bare.collection.objects.link(cp)
     bpy.context.window.scene = bare
@@ -731,13 +824,21 @@ def backdrop_sphere(day, dark):
     return ob
 
 
-def to_texture(name, rgb, colour, alpha=None):
-    """A packed 8-bit display-encoded texture from a scene-linear (size, size, 3) bake and the surface's bare colour."""
+def to_texture(name, rgb, colour, covered, behind, alpha=None):
+    """A packed 8-bit display-encoded texture from a scene-linear (size, size, 3) bake and the surface's bare colour.
+    `covered`: the texels on a face; `behind`: how much of what each one sees is the back of a wall or floor. From half on it
+    is buried and takes its neighbours' light; one partly buried is at most as bright as they are, for light only leaks in."""
     size = rgb.shape[0]
-    whole = lambda a: fill_gaps(np.nan_to_num(a.astype(np.float32), nan=0.0, posinf=1.0, neginf=0.0)).astype(np.float32)
-    clean = whole(rgb)
+    rgb, colour = (np.nan_to_num(a.astype(np.float32), nan=0.0, posinf=1.0, neginf=0.0) for a in (rgb, colour))
+    # the light alone is smooth: without the grain and weave of the colour all that is left to take out is noise
+    colour = np.maximum(fill_gaps(colour, covered), 0.02).astype(np.float32)
+    light = rgb / colour
+    near = fill_gaps(light, covered & (behind <= 0.05))
+    light = np.where((covered & (behind <= 0.5))[:, :, None], np.where((behind > 0.05)[:, :, None], np.minimum(light, near), light), near)
+    clean = light = light.astype(np.float32)
     if DENOISE > 0:  # below 1: keep a share of the raw bake
-        clean = DENOISE * np.maximum(denoise(clean, np.clip(whole(colour), 0, 1)), 0) + (1 - DENOISE) * clean
+        clean = DENOISE * np.maximum(denoise(light), 0) + (1 - DENOISE) * light
+    clean = clean * colour
     a = np.ones((size * size, 4), np.float32)
     a[:, :3] = to_display(clean.reshape(-1, 3))
     if alpha is not None:
@@ -761,8 +862,13 @@ kept = []
 for k, (cp, img, temp, size) in enumerate(jobs):
     kept.append(cp)
     day, colour, late = (np.load(f) if os.path.exists(f) else None for f in (saved(what, k) for what in ('day', 'colour', 'night')))
-    png = to_texture(f'{k:05d}', np.zeros_like(colour) if day is None else day, colour, alphas.get(cp.name))
-    dark = png if cp.name in flames else to_texture(f'{k:05d}_night', late, colour) if night_found else None  # a flame burns alike day and night
+    back, front = np.moveaxis(np.load(saved('buried', k)), 2, 0)[:2].astype(np.float32)
+    covered = back + front > 0
+    behind = np.where(covered & (cp.name not in alphas), back / np.maximum(back + front, 1e-6), 0)
+    if not (covered & (behind <= 0.05)).any():  # nothing of it lies open: no neighbour to go by
+        behind[:] = 0
+    png = to_texture(f'{k:05d}', np.zeros_like(colour) if day is None else day, colour, covered, behind, alphas.get(cp.name))
+    dark = png if cp.name in flames else to_texture(f'{k:05d}_night', late, colour, covered, behind) if night_found else None  # a flame burns alike day and night
     bpy.data.images.remove(img)
     final = bpy.data.materials.new(cp.name + '_mat')
     final.use_nodes = True
