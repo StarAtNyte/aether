@@ -1,0 +1,325 @@
+{
+ "format": "aether-world",
+ "version": 1,
+ "world": {
+  "id": "world",
+  "name": "Mediterranean Dining Room",
+  "description": "A calm dining room in an old stone house by the sea: a long oak table laid for lunch, limewashed walls, a low fire, and two arched doors onto a walled courtyard with an olive tree.",
+  "version": 1,
+  "seed": 1,
+  "entities": {
+   "room": {
+    "id": "room",
+    "name": "Mediterranean Dining Room",
+    "parent": null,
+    "template": false,
+    "visible": true,
+    "castShadow": false,
+    "receiveShadow": false,
+    "tags": [
+     "scenery",
+     "aha3d",
+     "interior"
+    ],
+    "behaviors": [],
+    "state": {},
+    "shape": {
+     "kind": "model",
+     "url": "./templates/models/dining-room/room.glb"
+    },
+    "transform": {
+     "position": [
+      0.0,
+      -10.9102,
+      0.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "physics": {
+     "body": "static",
+     "collider": "trimesh"
+    }
+   },
+   "outside": {
+    "id": "outside",
+    "name": "Outdoor view",
+    "parent": null,
+    "template": false,
+    "visible": true,
+    "castShadow": false,
+    "receiveShadow": false,
+    "tags": [
+     "scenery",
+     "aha3d",
+     "nocollide",
+     "backdrop"
+    ],
+    "behaviors": [],
+    "state": {},
+    "shape": {
+     "kind": "model",
+     "url": "./templates/models/dining-room/outside.glb"
+    },
+    "transform": {
+     "position": [
+      6.15,
+      -38.4462,
+      31.655
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "environment": {
+   "ambientIntensity": 0,
+   "sunIntensity": 0,
+   "bloom": 0.25,
+   "exposure": 1,
+   "fog": null,
+   "ground": null,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "weather": "clear",
+   "sky": "day",
+   "lightBake": {
+    "quality": "off"
+   },
+   "look": {
+    "style": "anime",
+    "vignette": 0.1,
+    "satsuei": {
+     "diffusion": 0.12,
+     "godRays": 0,
+     "flare": 0,
+     "dust": 0,
+     "grain": 0.06,
+     "chroma": 0
+    }
+   }
+  },
+  "player": {
+   "mode": "firstPerson",
+   "spawn": [
+    6.15,
+    0.05,
+    31.655
+   ],
+   "yaw": 61.61,
+   "moveSpeed": 2.4,
+   "jumpSpeed": 4
+  },
+  "opening": {
+   "position": [
+    6.15,
+    1.5538,
+    31.655
+   ],
+   "target": [
+    3.5172,
+    1.345,
+    30.2318
+   ],
+   "fov": 58.0
+  },
+  "views": [
+   {
+    "name": "Opening",
+    "position": [
+     6.15,
+     1.5538,
+     31.655
+    ],
+    "target": [
+     0.6,
+     1.1138,
+     28.655
+    ],
+    "fov": 58
+   },
+   {
+    "name": "Hearth",
+    "position": [
+     3.95,
+     1.5438,
+     27.855
+    ],
+    "target": [
+     -0.4,
+     1.0438,
+     30.155
+    ],
+    "fov": 56
+   },
+   {
+    "name": "Arches",
+    "position": [
+     1.8,
+     1.5538,
+     31.555
+    ],
+    "target": [
+     3.55,
+     1.2938,
+     26.605
+    ],
+    "fov": 58
+   },
+   {
+    "name": "Place setting",
+    "position": [
+     3.3,
+     1.2338,
+     30.465
+    ],
+    "target": [
+     3.1,
+     0.7638,
+     29.525
+    ],
+    "fov": 46
+   },
+   {
+    "name": "Table long",
+    "position": [
+     5.45,
+     1.4138,
+     29.455
+    ],
+    "target": [
+     2.1,
+     0.8138,
+     29.505
+    ],
+    "fov": 46
+   },
+   {
+    "name": "Chair close",
+    "position": [
+     4.55,
+     1.2438,
+     31.325
+    ],
+    "target": [
+     3.72,
+     0.5138,
+     30.385
+    ],
+    "fov": 46
+   },
+   {
+    "name": "Niches",
+    "position": [
+     1.1,
+     1.5138,
+     28.755
+    ],
+    "target": [
+     -0.85,
+     1.2138,
+     28.105
+    ],
+    "fov": 52
+   },
+   {
+    "name": "Bench",
+    "position": [
+     2.65,
+     1.4538,
+     30.825
+    ],
+    "target": [
+     0.8,
+     0.9138,
+     32.265
+    ],
+    "fov": 62
+   },
+   {
+    "name": "Sideboard",
+    "position": [
+     3.15,
+     1.4138,
+     30.555
+    ],
+    "target": [
+     4.55,
+     0.9738,
+     32.155
+    ],
+    "fov": 50
+   },
+   {
+    "name": "Courtyard",
+    "position": [
+     4.62,
+     1.5538,
+     27.855
+    ],
+    "target": [
+     3.45,
+     0.9938,
+     21.605
+    ],
+    "fov": 52
+   },
+   {
+    "name": "Door corner",
+    "position": [
+     0.65,
+     1.5538,
+     31.055
+    ],
+    "target": [
+     6.6,
+     1.1138,
+     28.855
+    ],
+    "fov": 56
+   },
+   {
+    "name": "Ceiling",
+    "position": [
+     0.4,
+     1.5138,
+     27.405
+    ],
+    "target": [
+     3.7,
+     2.5438,
+     30.205
+    ],
+    "fov": 60
+   }
+  ],
+  "startMode": "walkthrough",
+  "profile": "walkthrough",
+  "meshes": {},
+  "generators": {},
+  "scripts": {},
+  "rules": [],
+  "hud": [],
+  "state": {},
+  "tests": []
+ }
+}
