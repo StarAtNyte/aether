@@ -1,0 +1,325 @@
+{
+ "format": "aether-world",
+ "version": 1,
+ "world": {
+  "id": "world",
+  "name": "Attic Art Studio",
+  "description": "A painter and weaver's studio under the oak rafters of an old town house, with a half-finished landscape on the easel, a tapestry on the loom and a view over tiled roofs.",
+  "version": 1,
+  "seed": 1,
+  "entities": {
+   "room": {
+    "id": "room",
+    "name": "Attic Art Studio",
+    "parent": null,
+    "template": false,
+    "visible": true,
+    "castShadow": false,
+    "receiveShadow": false,
+    "tags": [
+     "scenery",
+     "aha3d",
+     "interior"
+    ],
+    "behaviors": [],
+    "state": {},
+    "shape": {
+     "kind": "model",
+     "url": "./templates/models/studio-room/room.glb"
+    },
+    "transform": {
+     "position": [
+      0.0,
+      -9.898,
+      0.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "physics": {
+     "body": "static",
+     "collider": "trimesh"
+    }
+   },
+   "outside": {
+    "id": "outside",
+    "name": "Outdoor view",
+    "parent": null,
+    "template": false,
+    "visible": true,
+    "castShadow": false,
+    "receiveShadow": false,
+    "tags": [
+     "scenery",
+     "aha3d",
+     "nocollide",
+     "backdrop"
+    ],
+    "behaviors": [],
+    "state": {},
+    "shape": {
+     "kind": "model",
+     "url": "./templates/models/studio-room/outside.glb"
+    },
+    "transform": {
+     "position": [
+      -4.75,
+      -38.4412,
+      4.8776
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "environment": {
+   "ambientIntensity": 0,
+   "sunIntensity": 0,
+   "bloom": 0.25,
+   "exposure": 1,
+   "fog": null,
+   "ground": null,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "weather": "clear",
+   "sky": "day",
+   "lightBake": {
+    "quality": "off"
+   },
+   "look": {
+    "style": "anime",
+    "vignette": 0.1,
+    "satsuei": {
+     "diffusion": 0.12,
+     "godRays": 0,
+     "flare": 0,
+     "dust": 0,
+     "grain": 0.06,
+     "chroma": 0
+    }
+   }
+  },
+  "player": {
+   "mode": "firstPerson",
+   "spawn": [
+    -4.5,
+    0.05,
+    4.8776
+   ],
+   "yaw": -86.25,
+   "moveSpeed": 2.4,
+   "jumpSpeed": 4
+  },
+  "opening": {
+   "position": [
+    -4.5,
+    1.5588,
+    4.8776
+   ],
+   "target": [
+    -1.7632,
+    1.3578,
+    4.682
+   ],
+   "fov": 56.0
+  },
+  "views": [
+   {
+    "name": "Opening",
+    "position": [
+     -4.5,
+     1.5588,
+     4.8776
+    ],
+    "target": [
+     0.9,
+     1.1788,
+     4.5076
+    ],
+    "fov": 56
+   },
+   {
+    "name": "East corner",
+    "position": [
+     1.45,
+     1.5788,
+     4.9776
+    ],
+    "target": [
+     -4.6,
+     1.1488,
+     4.2776
+    ],
+    "fov": 58
+   },
+   {
+    "name": "West wall",
+    "position": [
+     -1.65,
+     1.5788,
+     4.2776
+    ],
+    "target": [
+     -5.9,
+     1.0988,
+     4.8776
+    ],
+    "fov": 54
+   },
+   {
+    "name": "Work table",
+    "position": [
+     -2.55,
+     1.4988,
+     3.4776
+    ],
+    "target": [
+     -3.05,
+     0.7988,
+     2.2776
+    ],
+    "fov": 50
+   },
+   {
+    "name": "Easel close",
+    "position": [
+     -1.58,
+     1.4188,
+     4.0276
+    ],
+    "target": [
+     -0.68,
+     1.2188,
+     3.5776
+    ],
+    "fov": 46
+   },
+   {
+    "name": "Loom",
+    "position": [
+     -0.05,
+     1.4488,
+     4.2776
+    ],
+    "target": [
+     1.25,
+     0.9488,
+     2.8776
+    ],
+    "fov": 50
+   },
+   {
+    "name": "Yarn wall",
+    "position": [
+     0.75,
+     1.4188,
+     5.7776
+    ],
+    "target": [
+     1.98,
+     1.1188,
+     6.3476
+    ],
+    "fov": 56
+   },
+   {
+    "name": "Still life",
+    "position": [
+     0.25,
+     1.2988,
+     5.1776
+    ],
+    "target": [
+     1.05,
+     0.8388,
+     5.7776
+    ],
+    "fov": 38
+   },
+   {
+    "name": "Daybed",
+    "position": [
+     -0.65,
+     1.3988,
+     5.3276
+    ],
+    "target": [
+     -0.95,
+     0.6188,
+     7.0776
+    ],
+    "fov": 50
+   },
+   {
+    "name": "Chest and records",
+    "position": [
+     -3.95,
+     1.4488,
+     5.3276
+    ],
+    "target": [
+     -4.35,
+     0.8488,
+     7.0776
+    ],
+    "fov": 56
+   },
+   {
+    "name": "Window view",
+    "position": [
+     0.9,
+     1.5788,
+     4.5276
+    ],
+    "target": [
+     7.0,
+     0.8988,
+     5.2276
+    ],
+    "fov": 50
+   },
+   {
+    "name": "Roof",
+    "position": [
+     -2.9,
+     1.5488,
+     5.7276
+    ],
+    "target": [
+     -1.65,
+     2.7488,
+     3.2776
+    ],
+    "fov": 62
+   }
+  ],
+  "startMode": "walkthrough",
+  "profile": "walkthrough",
+  "meshes": {},
+  "generators": {},
+  "scripts": {},
+  "rules": [],
+  "hud": [],
+  "state": {},
+  "tests": []
+ }
+}
