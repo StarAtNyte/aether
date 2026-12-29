@@ -95,16 +95,18 @@ def inside_out(part):
 
 
 def faces_wall(part, world):
-    """True when a part looks into what it lies on and has the room behind it."""
+    """True when a part looks into what it lies on and has the room behind it. A door or chimney in front of a small share
+    of a room's wall does not count: bricks laid the wrong way touch with a third of their area or more."""
     turn = world.to_3x3().inverted_safe().transposed()
-    wrong = right = 0.0
+    wrong = right = total = 0.0
     for f in sorted(part, key=lambda f: -f.calc_area())[:100]:
         at, out, area = world @ f.calc_center_median(), (turn @ f.normal).normalized(), f.calc_area()
         front, back = (scene.ray_cast(depsgraph, at + d * 0.0005, d, distance=0.25) for d in (out, -out))
         close = lambda hit: hit[0] and (hit[1] - at).length < 0.05
         wrong += area * bool(close(front) and not back[0])
         right += area * bool(close(back) and not front[0])
-    return wrong > 2 * right
+        total += area
+    return wrong > max(2 * right, 0.2 * total)
 
 
 def face_outward(mesh, world):
