@@ -863,8 +863,15 @@ for k, (cp, img, temp, size) in enumerate(jobs):
     kept.append(cp)
     day, colour, late = (np.load(f) if os.path.exists(f) else None for f in (saved(what, k) for what in ('day', 'colour', 'night')))
     back, front = np.moveaxis(np.load(saved('buried', k)), 2, 0)[:2].astype(np.float32)
-    covered = back + front > 0
-    behind = np.where(covered & (cp.name not in alphas), back / np.maximum(back + front, 1e-6), 0)
+    seen = back + front
+    covered = (seen > 0) | (colour.max(2) > 0) | (day is not None and day.max(2) > 0)
+    behind = np.where(covered & (cp.name not in alphas), back / np.maximum(seen, 1e-6), 0)
+    if cp.name not in alphas and (seen > 0).any() and np.percentile(seen[seen > 0], 75) > 1.8:
+        behind[covered & (seen < 0.05)] = 1  # a part of the room that sees nothing but sky: a beam's top above the ceiling
+    hidden = covered & (behind > 0.5)  # light leaks one texel past such an edge
+    for way in (0, 1):
+        hidden = hidden | np.roll(hidden, 1, way) | np.roll(hidden, -1, way)
+    behind[hidden & (behind <= 0.05)] = 0.06
     if not (covered & (behind <= 0.05)).any():  # nothing of it lies open: no neighbour to go by
         behind[:] = 0
     png = to_texture(f'{k:05d}', np.zeros_like(colour) if day is None else day, colour, covered, behind, alphas.get(cp.name))
