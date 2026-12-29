@@ -106,6 +106,18 @@ describe('POST /api/llm — model selection and limits', () => {
     expect(provider.calls.map((c) => c.req.model)).toEqual([TEST_MODELS.planner, TEST_MODELS.coder, TEST_MODELS.critic]);
   });
 
+  it('uses a client model only when it is offered, and lists the offer in /api/health', async () => {
+    const provider = okProvider();
+    const choices = [{ id: 'picked', label: 'Picked' }];
+    const app = makeApp(makeConfig(), { llm: { ...live(provider), choices } });
+    await app.request('/api/llm', post(completionBody({ model: 'picked' })));
+    await app.request('/api/llm', post(completionBody({ model: 'other' })));
+    expect(provider.calls.map((c) => c.req.model)).toEqual(['picked', TEST_MODELS.planner]);
+    const health = await (await app.request('/api/health')).json();
+    expect(health.models).toEqual(choices);
+    expect(health.defaultModel).toBeUndefined();
+  });
+
   it('caps maxTokens at the configured output limit', async () => {
     const provider = okProvider();
     const app = makeApp(makeConfig({ AETHER_MAX_OUTPUT_TOKENS: '1000' }), { llm: live(provider) });

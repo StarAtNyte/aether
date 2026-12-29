@@ -1,7 +1,7 @@
 /**
  * Browser → server proxy provider. POSTs the normalized `CompletionRequest`
- * to our own endpoint (which holds the API keys and maps roles to allowlisted
- * models) and validates the returned `CompletionResponse`.
+ * to our own endpoint (which holds the API keys and only calls models it
+ * offers) and validates the returned `CompletionResponse`.
  */
 import type { CompletionRequest, CompletionResponse, Provider } from '../types';
 import { CompletionResponseSchema } from '../wire';
@@ -16,6 +16,8 @@ export interface HttpProviderOptions {
   retry?: RetryPolicy;
   /** Extra request headers; never logged. */
   headers?: Record<string, string>;
+  /** One of the models the server offers (`models` of `/api/health`); absent: the server chooses from `role`. */
+  model?: string;
   /** Provider name reported to the agent (default 'http'). */
   name?: string;
 }
@@ -38,9 +40,10 @@ export function createHttpProvider(opts: HttpProviderOptions): Provider {
   return {
     name: opts.name ?? 'http',
     async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
-      // Clients never choose models: the server maps `role` to an allowlisted model.
+      // Only the user's choice is sent, never a model named by the request; the server ignores one it does not offer.
       const body: Omit<CompletionRequest, 'model'> & { model?: string } = { ...req };
-      delete body.model;
+      if (opts.model) body.model = opts.model;
+      else delete body.model;
       const json = await postJson({
         url: opts.endpoint,
         headers: { ...opts.headers, 'content-type': 'application/json' },

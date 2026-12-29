@@ -6,7 +6,7 @@
  */
 import { memo, useEffect, useMemo, type ReactElement } from 'react';
 import { useStudio, useUI } from '../../app/context';
-import { aiConnection, effectiveBridgeChoice } from '../../ai/connection';
+import { aiConnection, effectiveBridgeChoice, effectiveServerModel } from '../../ai/connection';
 import { BYOK_CATALOG } from '../../ai/byokCatalog';
 import { MAX_REFINE, WEBLLM_MODELS, type AiPrefs } from '../../ai/prefs';
 import { useAi } from '../../ai/useAi';
@@ -91,7 +91,15 @@ export const ModelPicker = memo(function ModelPicker(): ReactElement {
       items.push({ id: `${backend}:${m.id}`, label: m.label, checked: current, onSelect: () => set({ mode: 'bridge', backend, ...(backend === 'codex' ? { codexModel: m.id } : { claudeModel: m.id }) }) });
     }
   }
-  if (server.state === 'live') items.push({ id: 'server', label: `Server · ${server.providers[0] ?? 'model'}`, checked: prefs.mode === 'server', onSelect: () => set({ mode: 'server' }) });
+  if (server.state === 'live') {
+    const name = server.providers[0] ?? 'model';
+    const offered = server.models ?? [];
+    const current = effectiveServerModel(prefs, server)?.id;
+    if (offered.length > 0) items.push({ kind: 'heading', id: 'h-server', label: `Server · ${name}` });
+    // Without a single default model, the server's own per-role choice is an entry of its own.
+    if (!server.defaultModel) items.push({ id: 'server', label: offered.length > 0 ? 'Server default' : `Server · ${name}`, checked: prefs.mode === 'server' && !current, onSelect: () => set({ mode: 'server', serverModel: undefined }) });
+    for (const m of offered) items.push({ id: `server:${m.id}`, label: m.label, checked: prefs.mode === 'server' && current === m.id, onSelect: () => set({ mode: 'server', serverModel: m.id }) });
+  }
   if (webllm.state === 'ready' || prefs.mode === 'webllm') {
     items.push({ kind: 'heading', id: 'h-webllm', label: 'On-device (experimental)' });
     for (const m of WEBLLM_MODELS) items.push({ id: `webllm:${m.id}`, label: m.label, checked: prefs.mode === 'webllm' && prefs.webllmModel === m.id, onSelect: () => set({ mode: 'webllm', webllmModel: m.id }) });

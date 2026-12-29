@@ -88,8 +88,8 @@ const ToolDefSchema = z
 export const RoleSchema = z.enum(['planner', 'coder', 'critic']);
 
 /**
- * Validated `CompletionRequest`. `model` is accepted for wire compatibility
- * but always ignored: the server chooses the model from `role`.
+ * Validated `CompletionRequest`. `model` is used only when it is one the
+ * server offers; otherwise the server chooses the model from `role`.
  */
 export const CompletionRequestSchema = z
   .object({

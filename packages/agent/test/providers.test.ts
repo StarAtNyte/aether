@@ -283,6 +283,12 @@ describe('HTTP proxy provider', () => {
     expect(f.calls[0]!.body['role']).toBe('planner');
   });
 
+  it('sends the model the user picked, not the one of the request', async () => {
+    const f = fakeFetch([{ status: 200, body: { content: [{ type: 'text', text: 'hi' }], stopReason: 'end' } }]);
+    await createHttpProvider({ endpoint: '/api/llm', fetch: f.fetch, retry: FAST, model: 'picked' }).complete(req({ model: 'other' }));
+    expect(f.calls[0]!.body['model']).toBe('picked');
+  });
+
   it('rejects malformed server responses', async () => {
     const f = fakeFetch([{ status: 200, body: { content: 'nope', stopReason: 'weird' } }]);
     await expect(createHttpProvider({ endpoint: '/api/llm', fetch: f.fetch, retry: FAST }).complete(req())).rejects.toMatchObject({ code: 'invalid_response' });

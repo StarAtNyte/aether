@@ -38,7 +38,7 @@ import { API, HEALTH_TIMEOUT_MS } from '../config';
 import { bridgeModel, WEBLLM_MODELS, type AiPrefs } from './prefs';
 import { byokModelFor, createDirectProvider, listProviderModels, meteredProvider } from './byok';
 import type { ByokModel } from './byokCatalog';
-import { BYOK_CATALOG, BYOK_KEY_RE, BYOK_SESSION_CALL_CAP, isByokProvider, type ByokProvider } from './byokCatalog';
+import { BYOK_CATALOG, BYOK_KEY_RE, BYOK_MODEL_RE, BYOK_SESSION_CALL_CAP, isByokProvider, type ByokProvider } from './byokCatalog';
 import { browserSession, deviceStorage, loadBridgeSession, loadByokKeys, loadByokUsage, saveBridgeSession, saveByokKeys, saveByokUsage, type ByokKeys, type ByokUsage, type SessionStore } from './session';
 
 /** Default bridge address. */
@@ -55,7 +55,7 @@ export interface AiConnectionState {
   /** Local AI: the signed-in Codex / Claude Code of this computer, through the Aether server's workers. */
   local: { state: LocalState; detail: string; backends: BridgeBackendStatus[]; account: LocalStatus['account']; jobs: number; login: LoginState | null; /** Blender through the local server (absent: hosted, older server or not checked). */ blender?: LocalStatus['blender'] };
   bridge: { url: string; paired: boolean; state: BridgeState; detail: string; backends: BridgeBackendStatus[]; login: LoginState | null };
-  server: { state: 'checking' | 'live' | 'mock' | 'offline'; providers: string[]; byok: boolean; local: boolean };
+  server: { state: 'checking' | 'live' | 'mock' | 'offline'; providers: string[]; byok: boolean; local: boolean; /** Models the server lets the user pick (absent: none). */ models?: ByokModel[]; /** The one it uses unless told otherwise. */ defaultModel?: string };
   webllm: { state: 'idle' | 'unsupported' | 'loading' | 'ready' | 'error'; progress: number; detail: string; model: string | null };
   /** The user's own API keys (the keys themselves never enter observable state). */
   byok: ByokState;
@@ -103,7 +103,19 @@ export function parseServerHealth(body: unknown): AiConnectionState['server'] {
   if (typeof body !== 'object' || body === null) return { state: 'offline', providers: [], byok: false, local: false };
   const b = body as Record<string, unknown>;
   const providers = Array.isArray(b['providers']) ? b['providers'].filter((p): p is string => typeof p === 'string').slice(0, 8).map((p) => p.slice(0, 40)) : [];
-  return { state: b['ok'] === true && b['mode'] === 'live' ? 'live' : 'mock', providers, byok: b['byok'] === true, local: b['local'] === true };
+  const models: ByokModel[] = [];
+  for (const m of Array.isArray(b['models']) ? b['models'].slice(0, 24) : []) {
+    const { id, label } = (typeof m === 'object' && m !== null ? m : {}) as Record<string, unknown>;
+    if (typeof id === 'string' && BYOK_MODEL_RE.test(id)) models.push({ id, label: typeof label === 'string' && label ? label.slice(0, 80) : id });
+  }
+  const defaultModel = models.find((m) => m.id === b['defaultModel'])?.id;
+  return { state: b['ok'] === true && b['mode'] === 'live' ? 'live' : 'mock', providers, byok: b['byok'] === true, local: b['local'] === true, ...(models.length > 0 ? { models } : {}), ...(defaultModel ? { defaultModel } : {}) };
+}
+
+/** The server model a send will use: the saved choice while the server offers it, else its default (null: the server decides per role). */
+export function effectiveServerModel(prefs: AiPrefs, server: AiConnectionState['server']): ByokModel | null {
+  const find = (id: string | undefined): ByokModel | undefined => (id ? server.models?.find((m) => m.id === id) : undefined);
+  return find(prefs.serverModel) ?? find(server.defaultModel) ?? null;
 }
 
 const BACKEND_LABEL: Record<'codex' | 'claude-code', string> = { codex: 'Codex', 'claude-code': 'Claude Code' };
@@ -444,7 +456,7 @@ export class AiConnection {
       case 'offline':
         return { kind: 'offline', label: 'Offline planner', ready: true, vision: false };
       case 'server':
-        if (s.server.state === 'live') return { kind: 'server', label: s.server.providers[0] ?? 'Server model', ready: true, vision: true };
+        if (s.server.state === 'live') return { kind: 'server', label: effectiveServerModel(prefs, s.server)?.label ?? s.server.providers[0] ?? 'Server model', ready: true, vision: true };
         return { kind: 'server', label: 'Server model', ready: false, reason: 'this server has no model configured', vision: false };
       case 'bridge':
         return bridge();
@@ -464,7 +476,7 @@ export class AiConnection {
         if (l.ready) return l;
         const b = bridge();
         if (b.ready) return b;
-        if (s.server.state === 'live') return { kind: 'server', label: s.server.providers[0] ?? 'Server model', ready: true, vision: true };
+        if (s.server.state === 'live') return { kind: 'server', label: effectiveServerModel(prefs, s.server)?.label ?? s.server.providers[0] ?? 'Server model', ready: true, vision: true };
         const k = byok(false);
         if (k.ready) return k;
         if (s.webllm.state === 'ready' && this.engine) {
@@ -483,8 +495,10 @@ export class AiConnection {
     switch (resolved.kind) {
       case 'offline':
         return null;
-      case 'server':
-        return createHttpProvider({ endpoint: API.llm, fetch: this.fetchImpl, name: 'server' });
+      case 'server': {
+        const model = effectiveServerModel(prefs, s.server)?.id;
+        return createHttpProvider({ endpoint: API.llm, fetch: this.fetchImpl, name: 'server', ...(model ? { model } : {}) });
+      }
       case 'local': {
         const { backend, model, effort } = effectiveBridgeChoice(prefs, s.local.backends);
         return createLocalProvider({ backend, effort, fetch: this.fetchImpl, ...(model ? { model } : {}) });

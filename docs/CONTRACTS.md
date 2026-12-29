@@ -1127,10 +1127,10 @@ compared in constant time and scrubbed from logs.
 
 ## apps/server (Hono on Node)
 
-- `GET  /api/health` → `{ ok, providers: string[], mode: 'live' | 'mock', byok: false, local: boolean, instance?: string }` (`local`: `/api/local/*` is served, see "Local AI"; `instance`: only with `AETHER_INSTANCE_ID`, see "Local app")
+- `GET  /api/health` → `{ ok, providers: string[], mode: 'live' | 'mock', byok: false, local: boolean, models?: { id, label }[], defaultModel?: string, instance?: string }` (`models`: what a client may pick in `/api/llm`; `defaultModel`: only when every role uses the same one; `local`: `/api/local/*` is served, see "Local AI"; `instance`: only with `AETHER_INSTANCE_ID`, see "Local app")
 - `HOST` defaults to `127.0.0.1` (the Docker image sets `0.0.0.0`).
 - `POST /api/llm` body `CompletionRequest` (zod-validated, body ≤ 1 MB, ≤ 4 images) → `CompletionResponse`.
-  The server maps `role` to an allowlisted model; clients cannot pick arbitrary models.
+  `model` is used when it is one of the `models` listed by `/api/health`; otherwise the server maps `role` to its configured model. Clients cannot pick arbitrary models.
 - `GET/PUT /api/generators/:hash` — content-addressed cache of validated generator defs.
 - `GET/PUT /api/worlds/:id` — share links (validated `WorldDoc`, ≤ 2 MB, server-generated random ids).
 - Security: keys from env only; CORS allowlist; per-IP token bucket; body limit; upstream timeout + abort; no secrets in responses/logs; security headers (CSP, nosniff, referrer-policy, frame-ancestors); serves `apps/studio/dist` in production.

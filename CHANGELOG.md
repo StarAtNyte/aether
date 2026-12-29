@@ -5,6 +5,8 @@ and `docs/REVIEW_LOG.md` carries the measured detail. Workspace packages share t
 
 ## Unreleased
 
+- Added: the model can be changed on the server connection, in the composer's model menu and in Settings → AI connection.
+  The server lists the models it offers in `/api/health` and accepts no others.
 - Publish is reorganised around the world: **How it opens** comes first, as cards (Walk through, Play, Showcase, City
   tour, Short film, VR) with the fitting one marked Suggested, instead of two dropdowns under a tab called Game. The
   tabs are grouped into **Share the world** (Link, opened by default; Website, formerly Game) and **Export a file**

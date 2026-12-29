@@ -3,7 +3,7 @@
  * `CompletionRequest` to Claude with the deployment's own key (`ANTHROPIC_API_KEY`, never sent to the browser).
  *
  * The request and response schemas and the safe error mapping are the Node server's (apps/server/src/llm); the model is
- * chosen here from the request's `role` (clients cannot pick one), output is capped, and calls are rate limited per
+ * the request's `model` when it is one of ./models.ts (else the default), output is capped, and calls are rate limited per
  * client IP and per instance. Imports carry `.js` extensions and use no workspace package: a Vercel function runs as
  * plain Node ESM.
  */
@@ -12,12 +12,11 @@ import type { BetaContentBlockParam, BetaMessage, MessageCreateParamsNonStreamin
 import { mapUpstreamError } from '../../apps/server/src/llm/errors.js';
 import { CompletionRequestSchema, CompletionResponseSchema, type CompletionRequest, type CompletionResponse, type ContentBlock } from '../../apps/server/src/llm/schema.js';
 import { RateLimiter } from './cook-upload.js';
+import { hostedModel } from './models.js';
 
 /** The environment variable holding the deployment's Anthropic API key. */
 export const KEY_ENV = 'ANTHROPIC_API_KEY';
 
-/** Role → model allowlist (the only models this function calls). */
-export const ROLE_MODELS: Readonly<Record<CompletionRequest['role'], string>> = Object.freeze({ planner: 'claude-sonnet-5-5', coder: 'claude-sonnet-5-5', critic: 'claude-sonnet-5-5' });
 /** Effort per role (as the agent's own Anthropic provider). */
 const ROLE_EFFORT: Readonly<Record<CompletionRequest['role'], 'medium' | 'high'>> = Object.freeze({ planner: 'medium', coder: 'high', critic: 'high' });
 
@@ -108,16 +107,16 @@ export function toMessagesParams(req: CompletionRequest): BetaMessageCreateParam
     input_schema: { type: 'object', ...t.inputSchema } as { type: 'object' },
     ...(i === all.length - 1 ? { cache_control: { type: 'ephemeral' as const } } : {}),
   }));
+  const model = hostedModel(req.model);
   return {
-    model: ROLE_MODELS[req.role],
+    model,
     max_tokens: Math.max(1, Math.min(LLM_CAPS.maxOutputTokens, Math.floor(req.maxTokens ?? LLM_CAPS.maxOutputTokens))),
     system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
     messages,
     thinking: { type: 'adaptive' },
     output_config: { effort: ROLE_EFFORT[req.role] },
-    // On a safety decline the API reruns the request on a fallback model it picks.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
+    // On a safety decline the API reruns the request on a fallback model it picks (Haiku has no server-side fallback).
+    ...(model.startsWith('claude-haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
     ...(tools && tools.length > 0 ? { tools } : {}),
   };
 }

@@ -12,7 +12,7 @@ import { ConfigError, REPO_ROOT, loadConfig, redactConfig, secretValues } from '
 import { loadEnvFile } from './env-file';
 import { loadSandboxValidator } from './generator-validation';
 import { createLiveProvider } from './llm/providers';
-import { planProviders } from './llm/provider-plan';
+import { modelChoices, planProviders } from './llm/provider-plan';
 import { createRotatingSink } from './log-file';
 import { createLogger, scrub } from './logger';
 import { applyHttpTimeouts } from './server-timeouts';
@@ -32,7 +32,7 @@ async function main(): Promise<void> {
   const logger = createLogger({ level: config.logLevel, secrets: secretValues(config), ...(sink ? { sink } : {}) });
 
   const plan = planProviders(config);
-  const llm: LiveLlm | null = plan.active ? { provider: await createLiveProvider(plan.active), models: plan.active.models } : null;
+  const llm: LiveLlm | null = plan.active ? { provider: await createLiveProvider(plan.active), models: plan.active.models, choices: modelChoices(plan.active) } : null;
   const generatorValidator = config.generators.validate
     ? await loadSandboxValidator(logger, config.generators.timeoutMs, { maxQueue: config.generators.maxQueue })
     : null;

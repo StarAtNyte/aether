@@ -90,6 +90,22 @@ describe('AiConnection', () => {
     expect(parseServerHealth(null).state).toBe('offline');
   });
 
+  it('sends the server model the user picked, and the default when it is no longer offered', async () => {
+    const sent: unknown[] = [];
+    const models = [{ id: 'm-a', label: 'Model A' }, { id: 'm-b', label: 'Model B' }, { id: 'bad id' }, 7];
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/api/health')) return json({ ok: true, mode: 'live', providers: ['anthropic'], models, defaultModel: 'm-a' });
+      sent.push((JSON.parse(String(init?.body)) as { model?: string }).model);
+      return json({ content: [{ type: 'text', text: 'ok' }], stopReason: 'end' });
+    }) as typeof globalThis.fetch;
+    const ai = new AiConnection({ fetch, session: mem() });
+    await ai.refresh();
+    expect(ai.store.getState().server.models).toHaveLength(2);
+    for (const serverModel of ['m-b', 'gone', undefined]) await ai.createProvider(prefs({ mode: 'server', serverModel }))!.complete({ role: 'planner', system: '', messages: [{ role: 'user', content: 'hi' }] });
+    expect(sent).toEqual(['m-b', 'm-a', 'm-a']);
+    expect(ai.resolve(prefs({ mode: 'server', serverModel: 'm-b' })).label).toBe('Model B');
+  });
+
   it('pairs, stores the token in session storage, and resolves auto → bridge', async () => {
     const session = mem();
     const r = router({ '/v1/pair': () => json({ token: TOKEN }), '/v1/status': () => json(STATUS(true)), '/api/health': () => json({ ok: true, mode: 'mock', providers: ['mock'], byok: true }) });

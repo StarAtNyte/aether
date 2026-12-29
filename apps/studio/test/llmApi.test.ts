@@ -63,6 +63,16 @@ describe('api/llm', () => {
     });
   });
 
+  it('uses an offered model the visitor picked, without a server-side fallback on Haiku', async () => {
+    process.env['ANTHROPIC_API_KEY'] = 'test-key';
+    const { models, defaultModel } = (await health().json()) as { models: { id: string }[]; defaultModel: string };
+    expect(models.map((m) => m.id)).toContain(defaultModel);
+    const d = deps();
+    for (const m of models) expect((await handleLlm(req({ ...BODY, model: m.id }), d)).status).toBe(200);
+    expect(d.calls.map((c) => c.model)).toEqual(models.map((m) => m.id));
+    for (const c of d.calls) expect('fallbacks' in c).toBe(!String(c.model).includes('haiku'));
+  });
+
   it('puts tool results first and converts images', async () => {
     const d = deps();
     const png = 'data:image/png;base64,AAAA';

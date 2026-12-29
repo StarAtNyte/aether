@@ -6,7 +6,7 @@
  * and a personal API key is billed to its owner.
  */
 import { lazy, memo, Suspense, useEffect, useState, type ReactElement, type ReactNode } from 'react';
-import { aiConnection, DEFAULT_BRIDGE_URL, effectiveBridgeChoice } from '../../ai/connection';
+import { aiConnection, DEFAULT_BRIDGE_URL, effectiveBridgeChoice, effectiveServerModel } from '../../ai/connection';
 import { hostedBridgeNote, isLocalOrigin } from '../../ai/messages';
 import { byokModelFor } from '../../ai/byok';
 import { BYOK_CATALOG, BYOK_PROVIDERS, BYOK_SESSION_CALL_CAP, isByokProvider, type ByokModel, type ByokProvider } from '../../ai/byokCatalog';
@@ -391,6 +391,26 @@ export const ByokSetup = memo(function ByokSetup({ prefs, update }: { prefs: AiP
   );
 });
 
+/** Model picker for the server connection: only the models the server offers. */
+function ServerModelPicker({ prefs, update }: { prefs: AiPrefs; update: (p: Partial<AiPrefs>) => void }): ReactElement {
+  const server = useAi((s) => s.server);
+  return (
+    <div className="setting-row">
+      <span className="setting-row__text">
+        <span className="setting-row__label">Model</span>
+      </span>
+      <select className="select select--sm" aria-label="Server model" value={effectiveServerModel(prefs, server)?.id ?? ''} onChange={(e) => update({ serverModel: e.target.value || undefined })}>
+        {!server.defaultModel && <option value="">Server default</option>}
+        {(server.models ?? []).map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 /** The AI connection settings pane. */
 export const AiConnectionPane = memo(function AiConnectionPane({ prefs, update, repairs, setRepairs }: { prefs: AiPrefs; update: (p: Partial<AiPrefs>) => void; repairs?: number; setRepairs?: (n: number) => void }): ReactElement {
   const bridge = useAi((s) => s.bridge);
@@ -429,7 +449,11 @@ export const AiConnectionPane = memo(function AiConnectionPane({ prefs, update, 
           <ModeCard mode="byok" prefs={prefs} update={update} title="Your own API key" hint="Anthropic, OpenAI, OpenRouter or Google Gemini, called straight from this browser." badge={<Badge text={byok.providers.length > 0 ? 'Key set' : 'Optional'} tone={byok.providers.length > 0 ? 'ok' : 'quiet'} />}>
             <ByokSetup prefs={prefs} update={update} />
           </ModeCard>
-          {server.state === 'live' && <ModeCard mode="server" prefs={prefs} update={update} title="Server model" hint={`The model configured on this server (${server.providers.join(', ')}).`} badge={<Badge text="Connected" tone="ok" />} />}
+          {server.state === 'live' && (
+            <ModeCard mode="server" prefs={prefs} update={update} title="Server model" hint={`The model configured on this server (${server.providers.join(', ')}).`} badge={<Badge text="Connected" tone="ok" />}>
+              {server.models && <ServerModelPicker prefs={prefs} update={update} />}
+            </ModeCard>
+          )}
         </div>
       </section>
       <section className="settings__group">

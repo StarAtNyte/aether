@@ -47,6 +47,8 @@ export const AiPrefsSchema = z.object({
   effort: z.enum(['low', 'medium', 'high']).catch('low'),
   refine: z.number().int().min(0).max(MAX_REFINE).catch(1),
   webllmModel: z.enum(WEBLLM_MODELS.map((m) => m.id) as [string, ...string[]]).catch(WEBLLM_MODELS[0].id),
+  /** Model picked among those the server offers (absent: the server's default). */
+  serverModel: ByokModelId,
   byokProvider: z.enum(BYOK_PROVIDERS).catch('anthropic'),
   /** Model chosen per key provider (absent: the provider's default). */
   byokModels: z

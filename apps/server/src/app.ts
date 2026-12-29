@@ -165,8 +165,11 @@ export function createApp(config: ServerConfig, deps: AppDeps = {}): Hono<AppEnv
     });
   }
   const instance = config.local.instanceId;
+  const choices = llm?.choices ?? [];
+  // The model every role uses, when it is one (roles may be configured apart).
+  const defaultModel = llm && new Set(Object.values(llm.models)).size === 1 && choices.some((m) => m.id === llm.models.planner) ? llm.models.planner : null;
   app.get('/api/health', (c) =>
-    c.json({ ok: true, mode: llm ? 'live' : 'mock', providers: [...providers], byok: false, local: local !== null, imageTo3d: config.imageTo3d !== null, assetImport: config.assetImport.enabled, ...(instance ? { instance } : {}) }, 200),
+    c.json({ ok: true, mode: llm ? 'live' : 'mock', providers: [...providers], byok: false, local: local !== null, imageTo3d: config.imageTo3d !== null, assetImport: config.assetImport.enabled, ...(choices.length > 0 ? { models: choices } : {}), ...(defaultModel ? { defaultModel } : {}), ...(instance ? { instance } : {}) }, 200),
   );
   // Uncaught errors the studio reports (one scrubbed line each, through the rate limit): what breaks for visitors reaches the operator's log.
   app.use('/api/errors', jsonBodyLimit(4096));

@@ -55,3 +55,41 @@ export function planProviders(config: ServerConfig): ProviderPlan {
   if (baseUrl !== undefined) active.baseUrl = baseUrl;
   return { mode: 'live', active, available };
 }
+
+/** A model clients may pick. */
+export interface ModelChoice {
+  id: string;
+  label: string;
+}
+
+const CLAUDE_API_CHOICES: readonly ModelChoice[] = [
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+  { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6' },
+  { id: 'claude-opus-5-6', label: 'Claude Opus 5.6' },
+];
+const CLAUDE_CLI_CHOICES: readonly ModelChoice[] = [
+  { id: 'haiku', label: 'Haiku (fastest)' },
+  { id: 'sonnet', label: 'Sonnet' },
+  { id: 'opus', label: 'Opus' },
+  { id: 'fable', label: 'Fable (most capable)' },
+];
+const GPT_CHOICES: readonly ModelChoice[] = [
+  { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
+  { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
+  { id: 'gpt-6-astra', label: 'GPT-6 Astra' },
+];
+
+/**
+ * Models clients may pick for `plan`: the configured ones, then the provider's shortlist.
+ * A custom base URL may serve other models, so only the configured ones are offered there.
+ */
+export function modelChoices(plan: ActiveProviderPlan): ModelChoice[] {
+  const custom = plan.kind === 'api' && plan.baseUrl !== undefined;
+  const known = plan.name === 'anthropic' ? CLAUDE_API_CHOICES : plan.name === 'claude-code' ? CLAUDE_CLI_CHOICES : GPT_CHOICES;
+  // A headless plan without a model carries the placeholder 'default'.
+  const configured = plan.kind === 'headless' ? (plan.model ? [plan.model] : []) : Object.values(plan.models);
+  const out = new Map<string, ModelChoice>();
+  for (const id of configured) out.set(id, known.find((m) => m.id === id) ?? { id, label: id });
+  if (!custom) for (const m of known) if (!out.has(m.id)) out.set(m.id, m);
+  return [...out.values()];
+}

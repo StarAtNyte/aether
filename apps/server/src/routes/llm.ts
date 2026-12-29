@@ -1,8 +1,8 @@
 /**
  * `POST /api/llm` — authenticated-by-server proxy to the upstream LLM.
  *
- * The browser never sees API keys. The server picks the model from the
- * request's `role` (clients cannot choose models), bounds output tokens,
+ * The browser never sees API keys. The model is the request's `model`
+ * when the server offers it, else chosen from its `role`; the route bounds output tokens,
  * enforces a daily token budget, times out slow upstream calls and aborts
  * them when the client disconnects or the server shuts down.
  */
@@ -12,6 +12,7 @@ import type { Logger } from '../logger';
 import { fail, readJsonBody, zodToIssues } from '../http';
 import { mapUpstreamError } from '../llm/errors';
 import { CompletionRequestSchema, CompletionResponseSchema, LLM_LIMITS, type CompletionRequest, type LlmProvider } from '../llm/schema';
+import type { ModelChoice } from '../llm/provider-plan';
 import type { DailyTokenBudget } from '../token-budget';
 import type { AppEnv } from '../app-env';
 
@@ -19,6 +20,8 @@ import type { AppEnv } from '../app-env';
 export interface LiveLlm {
   provider: LlmProvider;
   models: RoleModels;
+  /** Models a client may pick instead (absent: none). */
+  choices?: readonly ModelChoice[];
 }
 
 /** Dependencies of the LLM route. */
@@ -59,7 +62,8 @@ export function registerLlmRoutes(app: Hono<AppEnv>, deps: LlmRouteDeps): void {
       return fail(c, 400, 'invalid-request', 'The completion request is invalid.', issues);
     }
 
-    const model = llm.models[parsed.data.role];
+    const wanted = parsed.data.model;
+    const model = wanted !== undefined && llm.choices?.some((m) => m.id === wanted) ? wanted : llm.models[parsed.data.role];
     const upstreamReq: CompletionRequest = {
       ...parsed.data,
       model,
