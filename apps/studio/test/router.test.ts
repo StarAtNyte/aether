@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { isHomeRoute, parseRoute, routeHash, type Route } from '../src/lib/router';
+import { TEMPLATE_GROUPS } from '../src/lib/examples';
+import { CATEGORY_PATHS, isHomeRoute, parseRoute, routeHash, type Route } from '../src/lib/router';
 
 describe('router', () => {
   it('parses the home sections', () => {
@@ -29,6 +31,13 @@ describe('router', () => {
     expect(parseRoute('#/templates?x=1')).toEqual({ name: 'templates' });
     const routes: Route[] = [{ name: 'home' }, { name: 'templates' }, { name: 'projects' }, { name: 'published' }, { name: 'docs' }, { name: 'editor', id: 'k3j4h5g6f7d8' }, { name: 'new', template: null }, { name: 'new', template: 'coin-island' }];
     for (const r of routes) expect(parseRoute(routeHash(r))).toEqual(r);
+  });
+
+  it('gives every template category a page of its own, with a short address', () => {
+    expect(TEMPLATE_GROUPS.map((g) => g.path)).toEqual([...CATEGORY_PATHS]);
+    for (const path of CATEGORY_PATHS) expect(parseRoute(routeHash({ name: 'category', path }))).toEqual({ name: 'category', path });
+    const { redirects } = JSON.parse(readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8')) as { redirects: { source: string; destination: string }[] };
+    expect(redirects.map((r) => [r.source, r.destination])).toEqual(CATEGORY_PATHS.map((p) => [`/${p}`, `/#/${p}`]));
   });
 
   it('classifies home routes', () => {

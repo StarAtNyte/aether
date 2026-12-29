@@ -27,6 +27,7 @@ import { ConfirmDialog } from '../components/ui/Dialog';
 import { Menu } from '../components/ui/Menu';
 import { Segmented } from '../components/ui/Segmented';
 import { ProjectCard, ProjectRow, TemplateCard, type ProjectCardActions } from './cards';
+import { CopyCategoryLink } from './Category';
 import { NewProjectDialog, RenameDialog } from './dialogs';
 import { Docs } from './Docs';
 import { Hero } from './Hero';
@@ -431,6 +432,9 @@ export const Home = memo(function Home({ section }: { section: HomeSection }): R
               <h2 id={`h-${g.id}`} className="section-head__title">
                 {g.title}
               </h2>
+              <div className="section-head__tools">
+                <CopyCategoryLink path={g.path} label={g.title} />
+              </div>
             </div>
             <p className="home-section__lead">{g.lead}</p>
             <div className="template-grid">

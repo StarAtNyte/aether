@@ -19,6 +19,43 @@
   },
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/rooms",
+      "destination": "/#/rooms",
+      "permanent": false
+    },
+    {
+      "source": "/architecture",
+      "destination": "/#/architecture",
+      "permanent": false
+    },
+    {
+      "source": "/games",
+      "destination": "/#/games",
+      "permanent": false
+    },
+    {
+      "source": "/scenes",
+      "destination": "/#/scenes",
+      "permanent": false
+    },
+    {
+      "source": "/physics",
+      "destination": "/#/physics",
+      "permanent": false
+    },
+    {
+      "source": "/stories",
+      "destination": "/#/stories",
+      "permanent": false
+    },
+    {
+      "source": "/photo-to-3d",
+      "destination": "/#/photo-to-3d",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/play",

@@ -164,6 +164,13 @@
   flex: 0 1 320px;
 }
 
+.category-page {
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
 .home__scroll {
   flex: 1 1 auto;
   min-height: 0;

@@ -9,6 +9,7 @@ import { ErrorBoundary, lazyBoundary } from './components/ErrorBoundary';
 import { useApp, useAppState } from './app/appContext';
 import { EditorSkeleton } from './editor/EditorSkeleton';
 import { Home } from './home/Home';
+import { Category } from './home/Category';
 import { createBlankProject, createEmptyWorld, createFromTemplate } from './projects/create';
 import { isHomeRoute } from './lib/router';
 import { templateThumbnail } from './lib/examples';
@@ -93,14 +94,15 @@ export const App = memo(function App(): ReactElement {
   } else if (route.name === 'view') {
     page = <ViewerRoute key={route.token} token={route.token} />;
   } else if (route.name === 'new') page = <NewRoute key={route.template ?? 'starter'} template={route.template} />;
+  else if (route.name === 'category') page = <Category path={route.path} />;
   else page = <Home section={route.name} />;
   return (
     <>
       <ErrorBoundary key={route.name === 'editor' ? route.id : route.name} what="app">
         {page}
       </ErrorBoundary>
-      {/* First-run "Connect your AI" screen: probes once, loads lazily, never blocks the app (not over a shared world). */}
-      {route.name !== 'view' && <FirstRunHost />}
+      {/* First-run "Connect your AI" screen: probes once, loads lazily, never blocks the app (not over a shared world or a shared category). */}
+      {route.name !== 'view' && route.name !== 'category' && <FirstRunHost />}
     </>
   );
 });

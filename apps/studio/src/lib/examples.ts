@@ -6,6 +6,7 @@
  * `public/templates/<slug>.webp` and a saved world in
  * `public/templates/worlds/<slug>.json`, fetched only when it is opened.
  */
+import type { CategoryPath } from './router';
 import { SHOWCASE, type Curation, type FilmInfo, type GameInfo, type ShowcaseEntry, type TemplateKind } from '../showcase/manifest';
 
 export type { Curation, TemplateKind };
@@ -70,14 +71,14 @@ export type TemplateGroup = 'game' | 'architecture' | 'scene' | 'physics' | 'sto
 export const templateGroup = (t: WorldTemplate): TemplateGroup => (t.origin === 'photo' ? 'photo' : t.origin === 'room' ? 'rooms' : t.kind);
 
 /** Groups in display order, with their heading, one-line lead and filter label. */
-export const TEMPLATE_GROUPS: readonly { id: TemplateGroup; label: string; title: string; lead: string }[] = Object.freeze([
-  { id: 'rooms', label: 'Rooms', title: 'Rooms', lead: 'Photoreal rooms made from a prompt: an AI photo, rebuilt in Blender by AHA-3D with the lighting baked in Cycles. Walk in from the photo\'s viewpoint.' },
-  { id: 'architecture', label: 'Architecture', title: 'Architecture', lead: 'Houses, venues and interiors you can walk through, cut open and relight. Cards say whether the offline planner or a live AI run built them.' },
-  { id: 'game', label: 'Games', title: 'Games', lead: 'Playable worlds with goals, rules and a verified win: open one, play it, then ask the agent to change it.' },
-  { id: 'scene', label: 'Scenes', title: 'Scenes', lead: 'Landscapes and settings to explore and restyle.' },
-  { id: 'physics', label: 'Physics', title: 'Physics', lead: 'Machines and contraptions run by the physics engine, every bounce verified.' },
-  { id: 'story', label: 'Stories', title: 'Stories', lead: 'Short films and anime shorts: the film plays first, then P plays as the character and Tab explores.' },
-  { id: 'photo', label: 'Photo to 3D', title: 'Photo to 3D', lead: 'Example rooms the agent reconstructed from a photograph (credited on each card). To rebuild your own, attach a photo in the chat.' },
+export const TEMPLATE_GROUPS: readonly { id: TemplateGroup; path: CategoryPath; label: string; title: string; lead: string }[] = Object.freeze([
+  { id: 'rooms', path: 'rooms', label: 'Rooms', title: 'Rooms', lead: 'Photoreal rooms made from a prompt: an AI photo, rebuilt in Blender by AHA-3D with the lighting baked in Cycles. Walk in from the photo\'s viewpoint.' },
+  { id: 'architecture', path: 'architecture', label: 'Architecture', title: 'Architecture', lead: 'Houses, venues and interiors you can walk through, cut open and relight. Cards say whether the offline planner or a live AI run built them.' },
+  { id: 'game', path: 'games', label: 'Games', title: 'Games', lead: 'Playable worlds with goals, rules and a verified win: open one, play it, then ask the agent to change it.' },
+  { id: 'scene', path: 'scenes', label: 'Scenes', title: 'Scenes', lead: 'Landscapes and settings to explore and restyle.' },
+  { id: 'physics', path: 'physics', label: 'Physics', title: 'Physics', lead: 'Machines and contraptions run by the physics engine, every bounce verified.' },
+  { id: 'story', path: 'stories', label: 'Stories', title: 'Stories', lead: 'Short films and anime shorts: the film plays first, then P plays as the character and Tab explores.' },
+  { id: 'photo', path: 'photo-to-3d', label: 'Photo to 3D', title: 'Photo to 3D', lead: 'Example rooms the agent reconstructed from a photograph (credited on each card). To rebuild your own, attach a photo in the chat.' },
 ]);
 
 /**

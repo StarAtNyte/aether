@@ -5,6 +5,8 @@
  *
  *   #/            home (recently opened)
  *   #/templates   template gallery
+ *   #/rooms       one category of templates on a page of its own, to share; the same for every name in
+ *                 CATEGORY_PATHS (`/rooms` leads here, see vercel.json)
  *   #/projects    all projects
  *   #/published   everything published from this browser
  *   #/docs        documentation
@@ -20,8 +22,13 @@
 /** Pages of the home dashboard. */
 export type HomeSection = 'home' | 'templates' | 'projects' | 'published' | 'docs';
 
+/** Address of each template category's own page (also the redirects in vercel.json). */
+export const CATEGORY_PATHS = ['rooms', 'architecture', 'games', 'scenes', 'physics', 'stories', 'photo-to-3d'] as const;
+export type CategoryPath = (typeof CATEGORY_PATHS)[number];
+const isCategoryPath = (s: string): s is CategoryPath => (CATEGORY_PATHS as readonly string[]).includes(s);
+
 /** A parsed route. */
-export type Route = { name: HomeSection } | { name: 'editor'; id: string } | { name: 'new'; template: string | null } | { name: 'view'; token: string };
+export type Route = { name: HomeSection } | { name: 'category'; path: CategoryPath } | { name: 'editor'; id: string } | { name: 'new'; template: string | null } | { name: 'view'; token: string };
 
 /** Project ids: lowercase base36, 8–32 chars (see `newProjectId`). */
 export const PROJECT_ID = /^[a-z0-9]{8,32}$/;
@@ -56,6 +63,7 @@ export function parseRoute(hash: string): Route {
     if (arg === undefined) return { name: 'new', template: null };
     return TEMPLATE_SLUG.test(arg) ? { name: 'new', template: arg } : { name: 'home' };
   }
+  if (arg === undefined && isCategoryPath(head)) return { name: 'category', path: head };
   if (arg === undefined && SECTIONS.has(head)) return { name: head as HomeSection };
   return { name: 'home' };
 }
@@ -71,6 +79,8 @@ export function routeHash(route: Route): string {
       return route.template ? `#/new/${route.template}` : '#/new';
     case 'view':
       return `#/view/${route.token}`;
+    case 'category':
+      return `#/${route.path}`;
     default:
       return `#/${route.name}`;
   }
