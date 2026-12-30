@@ -524,6 +524,8 @@ const _ndc = new Vector2();
 const _bounds = new Box3();
 /** Vertical field of view (degrees) of the first-person walk camera. */
 export const WALK_FOV = 70;
+/** Height of the player's person in a baked room (m): the cast (1.74 to 1.87) looked large among the furniture. */
+const ROOM_PERSON_HEIGHT = 1.7;
 
 /** Tags of planting (never a viewpoint's subject). */
 const VEGETATION_TAGS: ReadonlySet<string> = new Set(['tree', 'trees', 'plant', 'plants', 'vegetation', 'foliage', 'hedge', 'bush', 'shrub', 'shrubs', 'flora', 'cypress', 'pine', 'palm']);
@@ -3861,7 +3863,8 @@ export class WorldRenderer {
     }
     this.followId = mode !== 'orbit' && target ? target : null;
     // Walking eye-level in a room: a wider lens than the orbit camera's, so a room reads at its true size instead of a corridor.
-    if (mode === 'firstPerson') {
+    // Behind the player in a baked room too: the lens left by a viewpoint (36 to 58 degrees) made the person fill the room.
+    if (mode === 'firstPerson' || (mode === 'follow' && this.bakedRoom)) {
       if (this.savedLensFov === null) this.savedLensFov = this.perspective.fov;
       this.perspective.fov = WALK_FOV;
       this.perspective.updateProjectionMatrix();
@@ -3878,8 +3881,12 @@ export class WorldRenderer {
   /** Baked rooms and the player in them. A world without sun and ambient light is lit by its bakes alone. */
   private lightRooms(env: { sky: string; weather: string; timeOfDay?: number | null | undefined; sunIntensity: number; ambientIntensity: number }): void {
     lightBakedRooms(env);
-    if (env.sunIntensity === 0 && env.ambientIntensity === 0) lightBakedRoomPeople(this.env.hemi);
+    this.bakedRoom = env.sunIntensity === 0 && env.ambientIntensity === 0;
+    if (this.bakedRoom) lightBakedRoomPeople(this.env.hemi);
+    this.avatar.height = this.bakedRoom ? ROOM_PERSON_HEIGHT : null;
   }
+
+  private bakedRoom = false;
 
   private savedLensFov: number | null = null;
   private voxelZenithHex = '';

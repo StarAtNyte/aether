@@ -71,6 +71,8 @@ const CRAMPED = MIN_FOLLOW_DISTANCE + OCCLUSION_PADDING;
 /** The turns round the player it tries (radians), nearest first, and how often while cramped (s). */
 const SWINGS = new Float64Array([0.6, -0.6, 1.1, -1.1, 1.6, -1.6, 2.1, -2.1]);
 const SWING_EVERY = 0.3;
+/** Free boom (m) that is room enough: the first turn that has it is taken, else the one with the most. */
+const ROOMY = 3.2;
 const FOLLOW_HEIGHT = 2.4;
 const LOOK_HEIGHT = 1.3;
 /** Chase boom length from the look point (m) and its default elevation (radians): the old fixed 5.5 m back, 2.4 m up. */
@@ -514,7 +516,7 @@ export class CameraRig {
       if (_free[1]! >= CRAMPED) return;
     }
     let to = -1;
-    for (let i = 0; i < SWINGS.length && best < CRAMPED + 0.5; i++) {
+    for (let i = 0; i < SWINGS.length && best < ROOMY; i++) {
       this.probeSwing(i);
       if (_free[1]! > best + 0.2) {
         best = _free[1]!;

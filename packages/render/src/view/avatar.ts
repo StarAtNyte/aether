@@ -126,6 +126,7 @@ export class Avatar {
     this.mounting = true;
     try {
       const look = resolveLook(this.spec ?? { wardrobe: 'traveller' }, 'player');
+      if (this.height !== null) look.scale = this.height / look.body.height;
       const rig = await system.add(AVATAR_ID, look, this.group, { footOffset: 0, track: this.group, castShadow: true, autoMotion: true });
       if (!rig) {
         this.failed = true;
@@ -283,6 +284,9 @@ export class Avatar {
   get yaw(): number {
     return this.group.rotation.y;
   }
+
+  /** Height (m) to draw the person at, whoever they are; null: their own height. Applies when they load. */
+  height: number | null = null;
 
   /** Hide (first-person view) or show the avatar. Hidden means shadow-only once the person is loaded. */
   setHidden(hidden: boolean): void {

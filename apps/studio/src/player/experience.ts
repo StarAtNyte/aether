@@ -119,8 +119,9 @@ export function keyHint(phase: PlayerPhase, exp: Experience, touch = false, view
   }
   if (phase === 'playing') {
     if (touch) return '';
-    const camera = exp.kind === 'game' ? '' : `Press V for ${view === 'firstPerson' ? 'third' : 'first'}-person view · `;
-    return `${camera}Tab explore · Esc pause`;
+    // A game has controls of its own.
+    const walk = exp.kind === 'game' ? '' : `W A S D walk · Space jump · Shift run · V ${view === 'firstPerson' ? 'third' : 'first'}-person view · `;
+    return `${walk}Tab explore · Esc pause`;
   }
   if (phase === 'title') return touch ? '' : 'P play · Tab explore';
   if (phase === 'story') return touch ? '' : 'Space skip · M sound · P play · Tab explore';
