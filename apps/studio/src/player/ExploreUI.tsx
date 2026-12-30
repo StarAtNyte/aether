@@ -3,7 +3,7 @@
  * autoplay, the dollhouse and plan of a building, the city's drone tour, time of day, photo mode and Play. In the player's
  * glass style; touch friendly (44 px targets on phones).
  */
-import { memo, useState, type ReactElement } from 'react';
+import { memo, useEffect, useRef, useState, type ReactElement } from 'react';
 import { bakedPreset, BAKED_TIME_PRESETS, hourLabel, TIME_PRESETS } from '../state/archUi';
 import type { Experience } from './experience';
 import type { ExploreController, ExploreState } from './explore';
@@ -20,6 +20,15 @@ function stopLabel(name: string | undefined, i: number, exp: Experience): string
 /** The bar. */
 export const ExploreBar = memo(function ExploreBar({ state, ctrl, exp, onPlay, canPlay }: { state: ExploreState; ctrl: ExploreController; exp: Experience; onPlay: () => void; canPlay: boolean }): ReactElement {
   const [timeOpen, setTimeOpen] = useState(false);
+  // The strip of stops slides along with the tour: the current one sits in its middle, its neighbours in sight.
+  const chips = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = chips.current;
+    const chip = strip?.children[state.index] as HTMLElement | undefined;
+    if (!strip || !chip) return;
+    const left = chip.offsetLeft - strip.offsetLeft - (strip.clientWidth - chip.offsetWidth) / 2;
+    strip.scrollTo({ left, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [state.index, state.photo]);
   const inside = state.view === 'dollhouse' || state.view === 'plan';
   // a baked room's sun stands still: a choice of times, no slider
   const baked = ctrl.bakedHour === null ? null : bakedPreset(state.hour ?? ctrl.bakedHour);
@@ -55,7 +64,7 @@ export const ExploreBar = memo(function ExploreBar({ state, ctrl, exp, onPlay, c
           <button type="button" className="pl-xbtn" aria-label="Previous stop" title="Previous ( [ )" onClick={() => ctrl.prev()}>
             ‹
           </button>
-          <div className="pl-xbar__chips">
+          <div className="pl-xbar__chips" ref={chips}>
             {state.stops.map((s, i) => (
               <button key={i} type="button" className={`pl-chip${state.index === i ? ' is-on' : ''}`} aria-current={state.index === i ? 'true' : undefined} onClick={() => ctrl.goTo(i)}>
                 {stopLabel(s.name, i, exp)}

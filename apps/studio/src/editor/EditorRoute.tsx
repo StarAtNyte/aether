@@ -10,6 +10,7 @@ import { useApp } from '../app/appContext';
 import { StudioProvider } from '../app/context';
 import { Studio } from '../engine/Studio';
 import { settleWithin } from '../lib/deadline';
+import { categoryOf } from '../lib/examples';
 import { createLogger } from '../lib/log';
 import { takeLaunch, takeRun } from '../projects/pending';
 import { getLoadPoster, setLoadPoster } from '../lib/loadPoster';
@@ -94,6 +95,7 @@ export const EditorRoute = memo(function EditorRoute({ id }: { id: string }): Re
   const { repo, store, navigate } = useApp();
   const [studio, setStudio] = useState<Studio | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [template, setTemplate] = useState<string | null>(null);
   const projectActions = useProjectActions();
 
   useEffect(() => {
@@ -114,6 +116,7 @@ export const EditorRoute = memo(function EditorRoute({ id }: { id: string }): Re
         setError(r.error);
         return;
       }
+      setTemplate(r.value.meta.template ?? null);
       // A game template marked `launch` opens straight into play: its title card is the first screen.
       const launch = takeLaunch(id);
       const s = new Studio({
@@ -215,11 +218,13 @@ export const EditorRoute = memo(function EditorRoute({ id }: { id: string }): Re
       // Best effort: a heavy world on a slow GPU must not hold the navigation (the project keeps its last thumbnail).
       await settleWithin(saveThumbnail(studio, repo, id), LEAVE_THUMB_MS);
     };
+    const category = template ? categoryOf(template) : undefined;
     return {
       projectId: id,
+      leaveLabel: category ? `Back to ${category.title}` : 'Back to projects',
       leave: async () => {
         await settle();
-        navigate({ name: 'home' });
+        navigate(category ? { name: 'category', path: category.path } : { name: 'home' });
       },
       newProject: async () => {
         await settle();
@@ -248,7 +253,7 @@ export const EditorRoute = memo(function EditorRoute({ id }: { id: string }): Re
         navigate({ name: 'home' });
       },
     };
-  }, [studio, repo, id, navigate, store, projectActions]);
+  }, [studio, repo, id, template, navigate, store, projectActions]);
 
   if (error) return <EditorError message={error} onBack={() => navigate({ name: 'home' })} />;
   if (!studio || !services) return <EditorSkeleton />;

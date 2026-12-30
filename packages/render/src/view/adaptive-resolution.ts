@@ -31,6 +31,8 @@ const EMERGENCY_STEP = 0.5;
 export const ADAPTIVE_DEFAULTS = Object.freeze({
   lowFps: 50,
   highFps: 57,
+  /** The share of recent frames at least as fast as the frame time decisions use. */
+  percentile: 0.9,
   /** The frame rate a down step aims at: the pixel count (scale squared) follows the frame time, so the step is sqrt(fps / target). */
   targetFps: 58,
   minScale: 0.5,
@@ -69,8 +71,8 @@ export const ADAPTIVE_DEFAULTS = Object.freeze({
 export type AdaptiveOptions = { [K in keyof typeof ADAPTIVE_DEFAULTS]?: number };
 
 /**
- * How hard the scale is traded for frame rate. `sharp` (default) keeps the picture crisp and stable: the scale only falls
- * when frames are clearly slow (about 30 fps) and not below {@link MOTION_PROFILES.sharp.minScale} unless the machine is
+ * How hard the scale is traded for frame rate. `sharp` (default) keeps the picture crisp and stable: 30 fps is good enough,
+ * so the scale only falls when the typical frame is slower than that (not for a stutter), comes back once 30 fps holds, and not below {@link MOTION_PROFILES.sharp.minScale} unless the machine is
  * unusable (under `emergencyFps` for `emergencyAfter` seconds), when the lower `emergencyScale` opens. `smooth` aims at
  * 60 fps and may drop low (the older policy).
  */
@@ -79,7 +81,7 @@ export type MotionProfile = 'sharp' | 'smooth';
 /** Profiles: governor options, the scale the scene pass may reach and the emergency step. */
 export const MOTION_PROFILES: Readonly<Record<MotionProfile, { opts: AdaptiveOptions; passFloor: number }>> = Object.freeze({
   sharp: {
-    opts: { lowFps: 26, highFps: 33, targetFps: 30, minScale: 0.75, minStep: 0.8, downAfter: 2, upAfter: 8, emergencyFps: 15, emergencyAfter: 3, emergencyScale: 0.4 },
+    opts: { lowFps: 26, highFps: 29, percentile: 0.6, targetFps: 30, minScale: 0.75, minStep: 0.8, downAfter: 2, upAfter: 8, emergencyFps: 15, emergencyAfter: 3, emergencyScale: 0.4 },
     passFloor: 0.75,
   },
   // Not below a quarter of the picture in motion (sharpened on upscale); the still picture refines at full size.
@@ -178,19 +180,19 @@ export class AdaptiveResolution {
   }
 
   /** Smoothed frame rate of the current continuous streak (0 when none). */
-  /** Frame rate implied by the p90 frame time of the recent window (0 = no data). */
+  /** Frame rate implied by the deciding percentile of the recent window (0 = no data). */
   get smoothedFps(): number {
     return this.fps;
   }
 
-  /** 90th-percentile frame time of the window (allocation-free: typed-array sort of a scratch copy). */
-  private p90(): number {
+  /** The deciding percentile's frame time of the window (allocation-free: typed-array sort of a scratch copy). */
+  private slowFrame(): number {
     const n = this.filled;
     const s = this.sorted;
     for (let i = 0; i < n; i++) s[i] = this.window[i] as number;
     s.fill(Infinity, n);
     s.sort();
-    return s[Math.min(n - 1, Math.floor(n * 0.9))] as number;
+    return s[Math.min(n - 1, Math.floor(n * this.o.percentile))] as number;
   }
 
   /**
@@ -219,7 +221,7 @@ export class AdaptiveResolution {
     this.window[this.cursor] = dt;
     this.cursor = (this.cursor + 1) % WINDOW;
     if (this.filled < WINDOW) this.filled++;
-    this.fps = 1 / this.p90();
+    this.fps = 1 / this.slowFrame();
     this.age += dt;
     // The first seconds decide nothing (the window fills meanwhile, so the first decision rests on settled frames).
     if (this.age < this.o.warmup) {

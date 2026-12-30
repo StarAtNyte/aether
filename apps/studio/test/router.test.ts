@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { TEMPLATE_GROUPS } from '../src/lib/examples';
+import { TEMPLATE_GROUPS, categoryOf } from '../src/lib/examples';
 import { CATEGORY_PATHS, isHomeRoute, parseRoute, routeHash, type Route } from '../src/lib/router';
 
 describe('router', () => {
@@ -38,6 +38,12 @@ describe('router', () => {
     for (const path of CATEGORY_PATHS) expect(parseRoute(routeHash({ name: 'category', path }))).toEqual({ name: 'category', path });
     const { redirects } = JSON.parse(readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8')) as { redirects: { source: string; destination: string }[] };
     expect(redirects.map((r) => [r.source, r.destination])).toEqual(CATEGORY_PATHS.map((p) => [`/${p}`, `/#/${p}`]));
+  });
+
+  it('knows the category a world leads back to', () => {
+    expect(categoryOf('winter-library')?.path).toBe('rooms');
+    expect(categoryOf('linden-row')?.path).toBe('architecture');
+    expect(categoryOf('no-such-world')).toBeUndefined();
   });
 
   it('classifies home routes', () => {

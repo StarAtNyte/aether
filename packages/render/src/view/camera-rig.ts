@@ -62,8 +62,15 @@ const MIN_FOCUS_COS = Math.cos((MIN_FOCUS_ELEVATION * Math.PI) / 180);
 const FOLLOW_DISTANCE = 5.5;
 /** Closest the chase camera gets to its target when pulled in by an obstacle (m). */
 export const MIN_FOLLOW_DISTANCE = 1.2;
+/** Closest a wall may press the chase camera when no side has room either (m): past the head, never through the wall. */
+const PRESSED_DISTANCE = 0.3;
 /** Gap kept between the pulled-in chase camera and the obstacle surface (m). */
 const OCCLUSION_PADDING = 0.35;
+/** Less free boom than this behind the player (m) and the camera looks for room to a side. */
+const CRAMPED = MIN_FOLLOW_DISTANCE + OCCLUSION_PADDING;
+/** The turns round the player it tries (radians), nearest first, and how often while cramped (s). */
+const SWINGS = new Float64Array([0.6, -0.6, 1.1, -1.1, 1.6, -1.6, 2.1, -2.1]);
+const SWING_EVERY = 0.3;
 const FOLLOW_HEIGHT = 2.4;
 const LOOK_HEIGHT = 1.3;
 /** Chase boom length from the look point (m) and its default elevation (radians): the old fixed 5.5 m back, 2.4 m up. */
@@ -414,9 +421,17 @@ export class CameraRig {
     const elev = Math.max(FOLLOW_ELEV_MIN, FOLLOW_ELEV - this.pitch);
     this.followTilt = Math.max(0, FOLLOW_ELEV_MIN - (FOLLOW_ELEV - this.pitch));
     const ce = Math.cos(elev) * FOLLOW_BOOM;
-    _desired.set(_target.x + Math.sin(yaw) * ce, _target.y + LOOK_HEIGHT + Math.sin(elev) * FOLLOW_BOOM - this.crouchDrop, _target.z + Math.cos(yaw) * ce);
-    let rate = 6;
     const occludes = this.occlusion !== null || this.occlusionSink !== null;
+    const swing = this.swing;
+    swing[3] = yaw;
+    swing[4] = Math.sin(elev) * FOLLOW_BOOM;
+    swing[5] = ce;
+    swing[2]! -= dt;
+    if (occludes && swing[2]! <= 0) this.updateSwing();
+    swing[0]! += (swing[1]! - swing[0]!) * (1 - Math.exp(-4 * Math.max(0, dt)));
+    const at = yaw + swing[0]!;
+    _desired.set(_target.x + Math.sin(at) * ce, _target.y + LOOK_HEIGHT + Math.sin(elev) * FOLLOW_BOOM - this.crouchDrop, _target.z + Math.cos(at) * ce);
+    let rate = 6;
     if (occludes) {
       // Something solid between the target and the camera (a tree trunk, a wall): move in front of it, fast.
       _lookAt.set(_target.x, _target.y + LOOK_HEIGHT - this.crouchDrop, _target.z);
@@ -426,7 +441,7 @@ export class CameraRig {
       const free = full > 1e-4 ? _free[1]! : Number.POSITIVE_INFINITY;
       if (free < full) {
         // Field writes, not vector calls with a scalar argument: a call that is not inlined boxes its doubles.
-        const k = Math.max(MIN_FOLLOW_DISTANCE, free - OCCLUSION_PADDING) / full;
+        const k = Math.max(PRESSED_DISTANCE, free - OCCLUSION_PADDING) / full;
         _desired.x = _lookAt.x + _dir.x * k;
         _desired.y = _lookAt.y + _dir.y * k;
         _desired.z = _lookAt.z + _dir.z * k;
@@ -445,11 +460,11 @@ export class CameraRig {
       _lookAt.set(_target.x, _target.y + LOOK_HEIGHT - this.crouchDrop, _target.z);
       _dir.subVectors(this.camera.position, _lookAt);
       const dist = Math.sqrt(_dir.x * _dir.x + _dir.y * _dir.y + _dir.z * _dir.z);
-      if (dist > MIN_FOLLOW_DISTANCE) {
+      if (dist > PRESSED_DISTANCE) {
         boomFree(this.occlusion, this.occlusionSink, _lookAt, this.camera.position, BOOM_RADIUS);
         const free = _free[1]!;
         if (free - OCCLUSION_PADDING < dist) {
-          const k = Math.max(MIN_FOLLOW_DISTANCE, free - OCCLUSION_PADDING) / dist;
+          const k = Math.max(PRESSED_DISTANCE, free - OCCLUSION_PADDING) / dist;
           const p = this.camera.position;
           p.x = _lookAt.x + _dir.x * k;
           p.y = _lookAt.y + _dir.y * k;
@@ -465,6 +480,48 @@ export class CameraRig {
     this.camera.lookAt(this.look);
     if (this.followTilt > 1e-4) this.camera.rotateX(this.followTilt);
     return true;
+  }
+
+  /**
+   * The chase camera's turn round the player away from straight behind (radians): [0] now, eased toward [1]; [2] the wait to
+   * look again (s). [3..5]: yaw, boom height and horizontal length for {@link probeSwing}. In an array: no double is boxed.
+   */
+  private readonly swing = new Float64Array(6);
+
+  /** Free boom (m) at `SWINGS[i]` round the player from straight behind (-1: straight behind, -2: where it swings to now), in `_free[1]`. */
+  private probeSwing(i: number): void {
+    const w = this.swing;
+    const a = w[3]! + (i >= 0 ? SWINGS[i]! : i === -1 ? 0 : w[1]!);
+    _lookAt.set(_target.x, _target.y + LOOK_HEIGHT - this.crouchDrop, _target.z);
+    _desired.set(_lookAt.x + Math.sin(a) * w[5]!, _lookAt.y + w[4]!, _lookAt.z + Math.cos(a) * w[5]!);
+    boomFree(this.occlusion, this.occlusionSink, _lookAt, _desired, BOOM_RADIUS);
+  }
+
+  /** With their back to a wall there is no room behind the player: the camera swings to the nearest side with room, and back once there is. */
+  private updateSwing(): void {
+    const w = this.swing;
+    w[2] = SWING_EVERY;
+    // Swung already: straight behind needs clearly more room before it swings back (no to and fro at the edge).
+    this.probeSwing(-1);
+    let best = _free[1]!;
+    if (best >= (w[1] === 0 ? CRAMPED : CRAMPED + 0.5)) {
+      w[1] = 0;
+      return;
+    }
+    // Where it is now stays while it has room.
+    if (w[1] !== 0) {
+      this.probeSwing(-2);
+      if (_free[1]! >= CRAMPED) return;
+    }
+    let to = -1;
+    for (let i = 0; i < SWINGS.length && best < CRAMPED + 0.5; i++) {
+      this.probeSwing(i);
+      if (_free[1]! > best + 0.2) {
+        best = _free[1]!;
+        to = i;
+      }
+    }
+    w[1] = to < 0 ? 0 : SWINGS[to]!;
   }
 
   /**

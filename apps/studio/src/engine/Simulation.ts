@@ -1421,6 +1421,7 @@ export class Simulation {
     } finally {
       this.table.clear();
       safely('camera reset', () => this.renderer.setCameraMode('orbit'));
+      safely('player', () => this.renderer.clearPlayerAvatar());
       safely('camera restore', () => {
         const p = this.editPose;
         this.editPose = null;

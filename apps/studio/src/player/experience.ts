@@ -67,7 +67,7 @@ export function experienceFor(startMode: StartModeLike, profile: ProfileLike, ha
 export type PlayerPhase = 'booting' | 'title' | 'story' | 'starting' | 'exploring' | 'playing' | 'paused' | 'over' | 'failed';
 
 /** What a key does. */
-export type KeyAction = 'play' | 'explore' | 'pause' | 'resume' | 'next' | 'prev' | 'autoplay' | 'dollhouse' | 'photo' | 'time' | 'skip' | 'mute' | null;
+export type KeyAction = 'play' | 'explore' | 'pause' | 'resume' | 'next' | 'prev' | 'autoplay' | 'dollhouse' | 'photo' | 'time' | 'skip' | 'mute' | 'view' | null;
 
 /** The key event fields {@link keyAction} reads. */
 export interface KeyLike {
@@ -94,6 +94,7 @@ export function keyAction(e: KeyLike, phase: PlayerPhase, exp: Experience, typin
     return null;
   }
   if (e.repeat) return null;
+  if (e.code === 'KeyV') return phase === 'playing' && exp.kind !== 'game' && !voxel ? 'view' : null;
   if (e.code === 'KeyP') return phase === 'title' || phase === 'exploring' || phase === 'story' ? 'play' : null;
   if (e.code === 'Tab' || e.code === 'KeyO') return phase === 'title' || phase === 'playing' || phase === 'story' ? 'explore' : null;
   if (phase !== 'exploring') return null;
@@ -106,14 +107,21 @@ export function keyAction(e: KeyLike, phase: PlayerPhase, exp: Experience, typin
   return null;
 }
 
+/** The camera while playing: through the character's eyes, or behind them. */
+export type PlayView = 'firstPerson' | 'follow';
+
 /** The small key hint of a phase (touch screens get the touch wording). */
-export function keyHint(phase: PlayerPhase, exp: Experience, touch = false): string {
+export function keyHint(phase: PlayerPhase, exp: Experience, touch = false, view: PlayView = 'follow'): string {
   if (phase === 'exploring') {
     if (touch) return exp.explore === 'walk' ? 'Tap the floor to move · drag to look' : 'Drag to look around · pinch to zoom';
     const move = exp.explore === 'walk' ? 'Click the floor to move · WASD walk · drag to look' : 'Drag to orbit · scroll to zoom';
     return `${move} · P play · Esc menu`;
   }
-  if (phase === 'playing') return touch ? '' : 'Tab explore · Esc pause';
+  if (phase === 'playing') {
+    if (touch) return '';
+    const camera = exp.kind === 'game' ? '' : `Press V for ${view === 'firstPerson' ? 'third' : 'first'}-person view · `;
+    return `${camera}Tab explore · Esc pause`;
+  }
   if (phase === 'title') return touch ? '' : 'P play · Tab explore';
   if (phase === 'story') return touch ? '' : 'Space skip · M sound · P play · Tab explore';
   return '';

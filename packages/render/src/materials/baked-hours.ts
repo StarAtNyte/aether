@@ -3,7 +3,7 @@
  * texture and the night, lamps lit, in its emissive texture. Daylight is dimmed and coloured by the sky's hour and the lamps
  * come up as it fades. The sun's direction is the bake's: patches of sun change colour and strength but do not move.
  */
-import type { Material, MeshBasicMaterial, Object3D, Texture } from 'three';
+import type { HemisphereLight, Material, MeshBasicMaterial, Object3D, Texture } from 'three';
 import { Color, Mesh } from 'three';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { texture, uniform, uv } from 'three/tsl';
@@ -68,6 +68,20 @@ export function setBakedLight(hour: number, cloudy = false): void {
     daylight.value.setRGB((r * 0.3 + grey * 0.7) * 0.58, (g * 0.3 + grey * 0.7) * 0.63, (b * 0.3 + grey * 0.7) * 0.7);
   } else daylight.value.setRGB(r, g, b);
   lamps.value = Math.max(lampsAt(hour), cloudy ? 0.35 : 0);
+}
+
+/** Colour of the lamps in a baked room at night (linear). */
+const LAMP_LIGHT = [0.62, 0.42, 0.26] as const;
+
+/**
+ * Light whoever walks in a baked room, which would be black there: the room has no live lights, its light is in its (unlit)
+ * textures, so `hemi` reaches the person alone. Soft, from above, in the colour of the hour's daylight and lamps.
+ */
+export function lightBakedRoomPeople(hemi: HemisphereLight): void {
+  const d = daylight.value, l = lamps.value;
+  hemi.color.setRGB(d.r + LAMP_LIGHT[0] * l, d.g + LAMP_LIGHT[1] * l, d.b + LAMP_LIGHT[2] * l);
+  hemi.groundColor.copy(hemi.color).multiplyScalar(0.35);
+  hemi.intensity = 4;
 }
 
 /** Light the baked rooms as an environment asks: its hour, sky and weather. */

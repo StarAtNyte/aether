@@ -4,7 +4,9 @@ import { createContext, useContext } from 'react';
 /** What the editor chrome needs from the route that hosts it. */
 export interface EditorServices {
   projectId: string;
-  /** Save, capture a thumbnail and go back to the projects home. */
+  /** Where {@link leave} leads, as a menu label ("Back to Rooms", "Back to projects"). */
+  leaveLabel: string;
+  /** Save, capture a thumbnail and go back: to the category of the template the project was made from, else to the projects home. */
   leave(): Promise<void>;
   /** Save, then open the "New project" dialog on the home page. */
   newProject(): Promise<void>;

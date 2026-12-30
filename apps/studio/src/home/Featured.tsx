@@ -65,7 +65,7 @@ const FeaturedCard = memo(function FeaturedCard({ t, size, onRemix }: { t: World
         </span>
       )}
       {/* The whole card (picture included) is the link; the text above it lets clicks through. */}
-      <a className="fcard__link" href={t.play ? t.play.href : templatePlayUrl(t.slug)} aria-label={`${featuredVerb(t)} ${t.title}: ${featuredMode(t)}`} />
+      <a className="fcard__link" href={t.play ? t.play.href : templatePlayUrl(t.slug)} target="_blank" rel="noopener" aria-label={`${featuredVerb(t)} ${t.title}: ${featuredMode(t)}`} />
       <div className="fcard__body">
         <span className="fcard__mode">{featuredMode(t)}</span>
         <h3 className="fcard__title">{t.title}</h3>

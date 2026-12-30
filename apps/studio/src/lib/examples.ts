@@ -114,6 +114,12 @@ export function templateBySlug(slug: string): WorldTemplate | undefined {
   return SHOWCASE.find((t) => t.slug === slug);
 }
 
+/** The category a template is listed under: where leaving its world leads back to. Undefined when unknown. */
+export function categoryOf(slug: string): (typeof TEMPLATE_GROUPS)[number] | undefined {
+  const t = templateBySlug(slug);
+  return t && TEMPLATE_GROUPS.find((g) => g.id === templateGroup(t));
+}
+
 /** Public URL of a template's thumbnail. */
 export function templateThumbnail(slug: string): string {
   return `/templates/${slug}.webp`;

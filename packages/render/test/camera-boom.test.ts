@@ -73,6 +73,18 @@ describe('CameraRig chase against a wall', () => {
     expect(cam.position.distanceTo(new Vector3(0, 1.3, 0))).toBeGreaterThanOrEqual(MIN_FOLLOW_DISTANCE - 1e-6);
   });
 
+  it('swings to a side with room when the player stands with their back to the wall, and back once there is room', () => {
+    const { cam, rig } = chase(0.6);
+    for (let i = 0; i < 180; i++) {
+      rig.update(1 / 60);
+      expect(cam.position.z).toBeLessThan(0.6 + 1e-6);
+    }
+    expect(cam.position.distanceTo(new Vector3(0, 1.3, 0))).toBeGreaterThan(MIN_FOLLOW_DISTANCE);
+    rig.occlusion = () => Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 240; i++) rig.update(1 / 60);
+    expect(Math.abs(cam.position.x)).toBeLessThan(0.05);
+  });
+
   it('is in front of the wall on the very first frame (no ease-in through it)', () => {
     const { cam, rig } = chase(2.5);
     cam.position.set(0, 2.4, 5.5);

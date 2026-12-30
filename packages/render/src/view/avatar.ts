@@ -266,6 +266,14 @@ export class Avatar {
     this.applyVisibility();
   }
 
+  /** Take the avatar out of the world (play ended); the loaded person is kept for the next {@link set}. */
+  clear(): void {
+    this.placed = false;
+    this.lastX = Number.NaN;
+    this.lastZ = Number.NaN;
+    this.applyVisibility();
+  }
+
   /** True once a position has been set. */
   get isPlaced(): boolean {
     return this.placed;

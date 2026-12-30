@@ -78,7 +78,7 @@ export function useEditorCommands(projects: readonly ProjectMeta[]): Command[] {
       { id: 'tour', title: 'Take the quick tour', group: 'Help', icon: 'sparkles', run: () => startTour() },
       ...(editor
         ? [
-            { id: 'home', title: 'Back to projects', group: 'Projects', icon: 'arrowLeft' as IconName, run: () => void editor.leave() },
+            { id: 'home', title: editor.leaveLabel, group: 'Projects', icon: 'arrowLeft' as IconName, run: () => void editor.leave() },
             { id: 'new', title: 'New project…', group: 'Projects', icon: 'plus' as IconName, run: () => void editor.newProject() },
             { id: 'dup', title: 'Duplicate project', group: 'Projects', icon: 'copy' as IconName, run: () => void editor.duplicate() },
           ]

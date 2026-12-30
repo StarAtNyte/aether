@@ -976,6 +976,29 @@ kbd {
   font-size: 13px;
 }
 
+/* The way back to the gallery: top left, and what sits there moves over. */
+.pl-backbtn {
+  right: auto;
+  left: 14px;
+  z-index: 11;
+  letter-spacing: 0;
+}
+
+.pl-backbtn ~ .pl-hud,
+.pl-backbtn ~ .pl-xtitle,
+.pl-root.is-exploring .pl-backbtn ~ .pl-hint {
+  left: 70px;
+}
+
+/* The camera switch while playing, under the menu button. */
+.pl-viewbtn {
+  top: calc(66px + env(safe-area-inset-top, 0px));
+  width: auto;
+  padding: 0 12px;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+
 .pl-hint {
   position: absolute;
   left: 16px;

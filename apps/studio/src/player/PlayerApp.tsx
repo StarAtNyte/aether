@@ -34,7 +34,7 @@ import type { GameManifest } from '../publish/manifest';
 import { ProofBadge } from './ProofBadge';
 import { loadGame, loadSave, registerBundledImports, registerWorldTextures, templateRoute, type GameSource } from './source';
 import { browserSettingsStorage, defaultSettings, loadSettings, qualityPlan, QUALITIES, saveSettings, type PlayerSettings, type Quality } from './settings';
-import { experienceFor, keyAction, keyHint, type Experience, type PlayerPhase } from './experience';
+import { experienceFor, keyAction, keyHint, type Experience, type PlayerPhase, type PlayView } from './experience';
 import type { ExploreController, ExploreState } from './explore';
 import type { CookView, ViewStopPose } from '@aether/render';
 import { timePresets } from '../state/archUi';
@@ -393,6 +393,8 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
   settingsRef.current = settings;
   const world = game.world;
   const exp = useMemo(() => experienceFor(game.startMode, game.profile, hasBuilding(world), !!world.story, !!world.guide, Object.values(world.entities).some((e) => e.tags.includes('interior'))), [game.startMode, game.profile, world]);
+  // Indoors play starts through the character's eyes: a camera behind them sees mostly their back. V changes it, and the choice stays.
+  const [view, setView] = useState<PlayView>(() => (exp.guided && world.player?.mode === 'firstPerson' ? 'firstPerson' : 'follow'));
   const [explore, setExplore] = useState<ExploreState | null>(null);
   const [exploreMod, setExploreMod] = useState<ExploreModule | null>(null);
   /** The shared-visit controls (worlds with `sharedVisits`), loaded once the world is up. */
@@ -765,14 +767,20 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
     if (exp.kind !== 'game') {
       // Any kind plays as the human character, seen from behind (a walkthrough world's first person would hide them).
       if (standing) sim.placePlayer(standing.feet, standing.yawDeg);
-      // indoors a camera behind the player sees mostly their back
-      sim.setCameraView(exp.guided && world.player?.mode === 'firstPerson' ? 'firstPerson' : 'follow');
+      sim.setCameraView(view);
     }
     // The story's people step aside: the visitor plays the one the film followed.
     for (const id of storyCast(world)) sim.renderer.setEntityProperty(id, 'visible', false);
     go('playing');
     startMusic();
-  }, [enterExplore, exp.kind, go, leaveExplore, leaveStory, startMusic, world]);
+  }, [enterExplore, exp.kind, go, leaveExplore, leaveStory, startMusic, view, world]);
+
+  /** V: through the character's eyes, or from behind them. */
+  const switchView = useCallback(() => {
+    const next = view === 'firstPerson' ? 'follow' : 'firstPerson';
+    simRef.current?.setCameraView(next);
+    setView(next);
+  }, [view]);
 
   /** Tab or O: explore mode from play or from the title card. */
   const toExplore = useCallback(async () => {
@@ -1089,6 +1097,10 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
           if (storyGateRef.current) watchStory(e.code !== 'Escape');
           else storyRef.current?.skip();
           break;
+        case 'view':
+          // Held V talks in a shared visit's voice chat (copresence/voice.ts sets the marker).
+          if (!document.documentElement.hasAttribute('data-aether-ptt')) switchView();
+          break;
         case 'mute':
           e.preventDefault();
           toggleStoryMute();
@@ -1143,7 +1155,7 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerlockchange', onLock);
     };
-  }, [closeFilm, exp, pause, start, toExplore, toggleStoryMute, watchStory, world]);
+  }, [closeFilm, exp, pause, start, switchView, toExplore, toggleStoryMute, watchStory, world]);
 
   // Test / debug handle.
   useEffect(() => {
@@ -1189,6 +1201,14 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
     };
   }, [exp, game.title, playStory, start, toExplore, world]);
 
+  // A world of this site's gallery leads back to its category; a published game or a shared link has no gallery behind it.
+  const gallery = templateRoute(location.hash);
+  const exitToMenu = async (): Promise<void> => {
+    const { categoryOf } = await import('../lib/examples');
+    location.href = `./#/${(gallery && categoryOf(gallery.slug)?.path) ?? 'templates'}`;
+  };
+  const exitButton = gallery && <Button onClick={() => void exitToMenu()}>Exit to menu</Button>;
+
   const menu = (inGame: boolean): ReactElement => {
     if (panel === 'settings') return <SettingsPanel settings={settings} onChange={updateSettings} onBack={() => setPanel('main')} hasMusic={game.music !== null} />;
     if (panel === 'credits') return <CreditsPanel game={game} credits={credits} onBack={() => setPanel('main')} />;
@@ -1205,6 +1225,7 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
             <Button onClick={() => setPanel('settings')}>Settings</Button>
             <Button onClick={() => setPanel('credits')}>Credits</Button>
             {exp.kind === 'game' && <Button onClick={() => void quitToTitle()}>Title screen</Button>}
+            {exitButton}
           </div>
         </div>
       );
@@ -1220,6 +1241,7 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
           <Button onClick={() => setPanel('settings')}>Settings</Button>
           <Button onClick={() => setPanel('credits')}>Credits</Button>
           {exp.kind === 'game' ? <Button onClick={() => void quitToTitle()}>Quit to title</Button> : <Button onClick={() => void quitToTitle()}>Back to the tour</Button>}
+          {exitButton}
         </div>
       </div>
     ) : (
@@ -1229,6 +1251,7 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
         </Button>
         <Button onClick={() => setPanel('settings')}>Settings</Button>
         <Button onClick={() => setPanel('credits')}>Credits</Button>
+        {exitButton}
       </div>
     );
   };
@@ -1236,7 +1259,7 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
   const playing = (phase === 'playing' || phase === 'paused' || phase === 'over') && !(phase === 'paused' && pausedFrom.current === 'exploring');
   const sim = simRef.current;
   const touch = isTouchScreen();
-  const hint = explore?.photo ? '' : keyHint(phase, exp, touch);
+  const hint = explore?.photo ? '' : keyHint(phase, exp, touch, view);
   const showTime = exp.kind === 'game' || world.hud.length > 0;
   return (
     <div className={`pl-root is-${phase}${explore?.photo && phase === 'exploring' ? ' is-photo' : ''}`} ref={hostRef}>
@@ -1258,6 +1281,11 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
             </div>
           </div>
         </div>
+      )}
+      {gallery && !explore?.photo && (
+        <button type="button" className="pl-pausebtn pl-backbtn" aria-label="Exit to menu" title="Exit to menu" onClick={() => void exitToMenu()}>
+          ←
+        </button>
       )}
       {(phase === 'title' || phase === 'starting') && (
         <div className="pl-title" data-testid="pl-title">
@@ -1344,6 +1372,11 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
           ❚❚
         </button>
       )}
+      {phase === 'playing' && exp.kind !== 'game' && !world.voxel && (
+        <button type="button" className="pl-pausebtn pl-viewbtn" onClick={switchView} title="Change the camera (V)">
+          {view === 'firstPerson' ? 'Third person' : 'First person'}
+        </button>
+      )}
       {copresenceMod && sim && game.sharedVisits && phase !== 'booting' && phase !== 'failed' && (
         <copresenceMod.CopresencePanel sim={sim} world={game.sharedVisits.world} hidden={phase === 'story' || (phase === 'exploring' && !!explore?.photo)} />
       )}
@@ -1382,6 +1415,7 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
               </Button>
               <Button onClick={() => setPanel('credits')}>Credits</Button>
               <Button onClick={() => void quitToTitle()}>Title screen</Button>
+              {exitButton}
             </div>
             {panel === 'credits' && <CreditsPanel game={game} credits={credits} onBack={() => setPanel('main')} />}
           </div>

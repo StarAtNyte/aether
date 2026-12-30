@@ -74,7 +74,7 @@ import { captureMime, captureNeedsResize, pixelsAreBlank, captureSize, MAX_VIEWS
 import { FrameStats } from './view/frame-stats';
 import { gradeFor, gradeWithPreset, NEUTRAL_GRADE } from './gpu/grade';
 import { animeEffects, autoTier, degrade, effectsKey, effectsOf, evScale, GRADE_PRESETS, isGradePresetId, presetFor, RENDER_TIERS, resolveEffects, type EffectOverrides, type GradePreset, type GradePresetId, type PostEffects, type RenderTier } from './gpu/finishing';
-import { lightBakedRooms } from './materials/baked-hours';
+import { lightBakedRoomPeople, lightBakedRooms } from './materials/baked-hours';
 import { CameraTour, composeKey, TITLE_PITCH_DOWN, TITLE_PITCH_UP, type TourKey, DRONE_TOUR_RADIUS, TOUR_SECONDS, droneTourKeys, roomTourKeys, tourKeys, tourSections } from './view/tour';
 import { AdaptiveResolution, MOTION_PROFILES, motionOptions, passFloorOf, type MotionProfile } from './view/adaptive-resolution';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
@@ -1128,7 +1128,7 @@ export class WorldRenderer {
   /** Frame-time driven resolution scale (see {@link AdaptiveResolution}). */
   private readonly adaptive = new AdaptiveResolution(MOTION_PROFILES.smooth.opts);
   /** Frame rate first by default (published games, the studio's default setting); `setMotionProfile('sharp')` holds 30 fps sharper. */
-  private motionProfile: MotionProfile = 'smooth';
+  private motionProfile: MotionProfile = 'sharp';
   /** The previous animation frame drew (continuous rendering streak). */
   private drewLastFrame = false;
   private lastTriangles = 0;
@@ -3530,7 +3530,7 @@ export class WorldRenderer {
     this.relightBaked();
     this.applyLook();
     this.fx.setLighting(this.env.sun, this.env.hemi);
-    lightBakedRooms(env);
+    this.lightRooms(env);
     this.rig.floorY = env.ground && this.env.skyState.showGround ? MIN_ORBIT_HEIGHT : Number.NEGATIVE_INFINITY;
     this.boundsDirty = true;
     this.needsDraw = true;
@@ -3875,6 +3875,12 @@ export class WorldRenderer {
     this.needsDraw = true;
   }
 
+  /** Baked rooms and the player in them. A world without sun and ambient light is lit by its bakes alone. */
+  private lightRooms(env: { sky: string; weather: string; timeOfDay?: number | null | undefined; sunIntensity: number; ambientIntensity: number }): void {
+    lightBakedRooms(env);
+    if (env.sunIntensity === 0 && env.ambientIntensity === 0) lightBakedRoomPeople(this.env.hemi);
+  }
+
   private savedLensFov: number | null = null;
   private voxelZenithHex = '';
   private readonly voxelZenith = new Color();
@@ -3911,6 +3917,13 @@ export class WorldRenderer {
     // The player is one animated caster: a soft sun-map refresh, not a redraw of the whole world's casters each frame.
     this.frameInvalidation.change();
     this.sunMapSoft = true;
+  }
+
+  /** Take the player avatar out of the world (play ended), its shadow included. */
+  clearPlayerAvatar(): void {
+    this.avatar.clear();
+    this.sunMapSoft = true;
+    this.needsDraw = true;
   }
 
   /** Choose the player's look (`world.player.character`). */
@@ -4064,7 +4077,7 @@ export class WorldRenderer {
       }, LIVE_ENVIRONMENT_SETTLE_MS);
       this.env.apply(env, this.scene, true);
       this.applyLampScale();
-      lightBakedRooms(env);
+      this.lightRooms(env);
       // The baked light follows the drag by re-weighting its parts: no bake, no program change.
       this.relightBaked(true);
       this.applyLook();
@@ -4075,7 +4088,7 @@ export class WorldRenderer {
     this.env.apply(env, this.scene);
     this.syncInteriorLight();
     this.applyLampScale();
-    lightBakedRooms(env);
+    this.lightRooms(env);
     this.relightBaked();
     this.applyLook();
     this.needsDraw = true;

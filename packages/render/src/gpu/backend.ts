@@ -182,8 +182,11 @@ export function detectEnvironment(): BackendEnvironment {
 
 /** localStorage key set while WebGPU initializes; still present on the next load means the browser died mid-init. */
 const GPU_INIT_PENDING_KEY = 'aether.webgpuInitPending';
-/** localStorage key that permanently disables WebGPU after a crash was detected. */
-const GPU_DISABLED_KEY = 'aether.webgpuDisabled';
+/**
+ * localStorage key that permanently disables WebGPU after a crash was detected. A new name: under the old one
+ * (`aether.webgpuDisabled`) a page that was merely left during the init was recorded as a crash too.
+ */
+const GPU_DISABLED_KEY = 'aether.webgpuCrashed';
 function storageGet(key: string): string | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
@@ -319,6 +322,8 @@ export async function createGpuRenderer(canvas: HTMLCanvasElement, opts: Backend
     try {
       // The guard covers the adapter probe too: on broken drivers requesting an adapter can already crash.
       storageSet(GPU_INIT_PENDING_KEY, '1');
+      // Leaving or reloading the page during the init is not a crash (a browser that dies never says goodbye).
+      if (typeof window !== 'undefined') window.addEventListener('pagehide', () => storageSet(GPU_INIT_PENDING_KEY, null), { once: true });
       if (decision === 'probe') decision = (await probeAdapter()) ? 'webgpu' : 'webgl2';
       if (decision === 'webgpu') {
         opts.onProgress?.('Initializing WebGPU…');

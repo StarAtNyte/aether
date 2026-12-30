@@ -127,7 +127,7 @@ export const TopBar = memo(function TopBar({ layout }: { layout: LayoutMode }): 
   const appMenu: MenuEntry[] = [
     ...(editor
       ? ([
-          { id: 'home', label: 'Back to projects', icon: 'arrowLeft', onSelect: () => void editor.leave() },
+          { id: 'home', label: editor.leaveLabel, icon: 'arrowLeft', onSelect: () => void editor.leave() },
           { kind: 'separator', id: 's0' },
           { id: 'new', label: 'New project…', icon: 'plus', onSelect: () => void editor.newProject() },
           { id: 'dup', label: 'Duplicate project', icon: 'copy', onSelect: () => void editor.duplicate() },
@@ -208,6 +208,11 @@ export const TopBar = memo(function TopBar({ layout }: { layout: LayoutMode }): 
   return (
     <header className="topbar" role="banner">
       <div className="topbar__zone topbar__zone--start">
+        {editor && (
+          <button type="button" className="icon-btn" onClick={() => void editor.leave()} aria-label={editor.leaveLabel} data-tip={editor.leaveLabel}>
+            <Icon name="arrowLeft" />
+          </button>
+        )}
         <Menu
           label="Aether menu"
           items={appMenu}

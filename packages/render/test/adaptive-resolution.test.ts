@@ -126,6 +126,16 @@ describe('sharp motion profile', () => {
     expect(a.atFloor).toBe(false);
   });
 
+  it('keeps the full picture at 30 fps with stutters, and climbs back once 30 fps holds', () => {
+    const a = sharp();
+    for (let i = 0; i < 1800; i++) a.record(i % 5 === 0 ? 0.05 : 1 / 30, true);
+    expect(a.scale).toBe(1);
+    feed(a, 20, 30);
+    expect(a.scale).toBeLessThan(1);
+    feed(a, 30, 240);
+    expect(a.scale).toBe(1);
+  });
+
   it('opens the emergency floor only when the machine is unusable, and closes it when it recovers', () => {
     const a = sharp();
     feed(a, 10, 60);

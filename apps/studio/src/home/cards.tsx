@@ -49,10 +49,10 @@ export function templatePlayUrl(slug: string): string {
  */
 export const TemplateCard = memo(function TemplateCard({ template, onPick, eager }: { template: WorldTemplate; onPick: (slug: string) => void; eager?: boolean }): ReactElement {
   if (isExternalGame(template)) {
-    // A standalone game: the card is a link to its page (same tab, like a world's card), no world, so no Remix.
+    // A standalone game: the card is a link to its page (a new tab, like a world's card), no world, so no Remix.
     return (
       <div className="card card--template">
-        <a className="card__hit" href={template.play.href} aria-label={`Play ${template.title}`}>
+        <a className="card__hit" href={template.play.href} target="_blank" rel="noopener" aria-label={`Play ${template.title}`}>
           <span className="card__media">
             <Thumb src={templateThumbnail(template.slug)} srcSet={templateThumbnailSrcSet(template.slug)} alt="" eager={eager} />
             <span className="card__free">{template.play.tag}</span>
@@ -92,7 +92,7 @@ export const TemplateCard = memo(function TemplateCard({ template, onPick, eager
   }
   return (
     <div className="card card--template">
-      <a className="card__hit" href={templatePlayUrl(template.slug)} aria-label={`Play ${template.title}`}>
+      <a className="card__hit" href={templatePlayUrl(template.slug)} target="_blank" rel="noopener" aria-label={`Play ${template.title}`}>
         <span className="card__media">
           <Thumb src={templateThumbnail(template.slug)} srcSet={templateThumbnailSrcSet(template.slug)} alt="" eager={eager} />
           {template.assetFree && (

@@ -89,6 +89,11 @@ describe('player keys', () => {
     expect(keyHint('exploring', show)).toMatch(/Drag to orbit.*P play/);
     expect(keyHint('exploring', arch, true)).toMatch(/Drag to look around/);
     expect(keyHint('playing', game)).toBe('Tab explore · Esc pause');
+    expect(keyHint('playing', arch, false, 'firstPerson')).toBe('Press V for third-person view · Tab explore · Esc pause');
+    expect(keyHint('playing', arch, false, 'follow')).toContain('first-person');
+    expect(keyAction(key('KeyV'), 'playing', arch)).toBe('view');
+    expect(keyAction(key('KeyV'), 'playing', game)).toBe(null);
+    expect(keyAction(key('KeyV'), 'exploring', arch)).toBe(null);
     expect(keyHint('title', game)).toBe('P play · Tab explore');
     expect(keyHint('paused', game)).toBe('');
   });
