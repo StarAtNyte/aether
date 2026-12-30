@@ -1013,6 +1013,16 @@ kbd {
   text-shadow: 0 1px 8px rgb(0 0 0 / 0.6);
 }
 
+/* While playing the keys are the only controls (the mouse looks around): their hint must read on any picture. */
+.pl-hint.is-playing {
+  max-width: none;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgb(20 19 17 / 0.62);
+  color: rgb(243 241 236 / 0.95);
+  font-size: 13px;
+}
+
 /* In explore mode the bar owns the bottom: the hint sits under the title. */
 .pl-root.is-exploring .pl-hint {
   top: calc(52px + env(safe-area-inset-top, 0px));

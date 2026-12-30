@@ -1348,7 +1348,7 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
       <div className="pl-story__fade" ref={storyFadeRef} aria-hidden="true" />
       <div className={`pl-fade${explore?.fading && phase === 'exploring' ? ' is-on' : ''}`} aria-hidden="true" />
       {hint && (phase === 'exploring' || phase === 'playing' || phase === 'title') && (
-        <p className="pl-hint" data-testid="pl-hint">
+        <p className={`pl-hint${phase === 'playing' ? ' is-playing' : ''}`} data-testid="pl-hint">
           {hint}
         </p>
       )}
@@ -1372,8 +1372,9 @@ const GameView = memo(function GameView({ game }: { game: GameManifest }): React
           ❚❚
         </button>
       )}
-      {phase === 'playing' && exp.kind !== 'game' && !world.voxel && (
-        <button type="button" className="pl-pausebtn pl-viewbtn" onClick={switchView} title="Change the camera (V)">
+      {/* Touch screens only: with a keyboard the mouse is captured while playing, and V switches (the hint says so). */}
+      {touch && phase === 'playing' && exp.kind !== 'game' && !world.voxel && (
+        <button type="button" className="pl-pausebtn pl-viewbtn" onClick={switchView}>
           {view === 'firstPerson' ? 'Third person' : 'First person'}
         </button>
       )}
