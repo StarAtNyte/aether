@@ -49,8 +49,8 @@ export function fitWithin(width: number, height: number, maxEdge: number = REFER
   return { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
 }
 
-/** Decode, downscale and re-encode a picked image. */
-export async function prepareReferenceImage(file: File): Promise<ImageResult> {
+/** Decode, downscale (to `maxEdge`) and re-encode a picked image. */
+export async function prepareReferenceImage(file: File, maxEdge: number = REFERENCE_MAX_EDGE): Promise<ImageResult> {
   const err = checkReferenceFile(file);
   if (err) return { ok: false, error: err };
   let bytes: Uint8Array;
@@ -68,7 +68,7 @@ export async function prepareReferenceImage(file: File): Promise<ImageResult> {
     return { ok: false, error: 'That image could not be read.' };
   }
   try {
-    const { width, height } = fitWithin(bitmap.width, bitmap.height);
+    const { width, height } = fitWithin(bitmap.width, bitmap.height, maxEdge);
     if (width === 0) return { ok: false, error: 'That image could not be read.' };
     const canvas = document.createElement('canvas');
     canvas.width = width;

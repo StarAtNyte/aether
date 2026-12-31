@@ -41,7 +41,7 @@ export function scenePlanText(job: SceneJob): string {
   return [
     job.wait
       ? '# Adds the finished scene to the gallery of this checkout. Nothing is committed or pushed:'
-      : '# Builds the scene in the background, for hours. It uses the graphics card and your Claude Code and Codex plans,\n# and Claude Code works unattended, with its file and shell tools allowed:',
+      : '# Builds the scene in the background, for hours. It uses the graphics card and your Claude Code or Codex plan,\n# and the agent works unattended, with its file and shell tools allowed and no sandbox:',
     [...Object.entries(job.env).map(([k, v]) => `${k}=${quote(v)}`), ...job.argv.map(quote)].join(' '),
   ].join('\n');
 }

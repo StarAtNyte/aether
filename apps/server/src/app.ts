@@ -147,8 +147,10 @@ export function createApp(config: ServerConfig, deps: AppDeps = {}): Hono<AppEnv
   app.use('/api/llm', jsonBodyLimit(caps.llm));
   const localLimit = jsonBodyLimit(caps.llm);
   const buildLimit = jsonBodyLimit(MAX_BUILD_UPLOAD_BYTES);
-  // Build uploads are zips (large); everything else under /api/local is small JSON.
-  app.use('/api/local/*', (c, next) => (c.req.path === '/api/local/publish/builds' && c.req.method === 'POST' ? buildLimit(c, next) : localLimit(c, next)));
+  // Build uploads are zips (large); a Blender plan may carry the user's photo; everything else under /api/local is small JSON.
+  const photoLimit = jsonBodyLimit(8 * 1024 * 1024);
+  app.use('/api/local/blender/plan', photoLimit);
+  app.use('/api/local/*', (c, next) => (c.req.path === '/api/local/blender/plan' ? next() : c.req.path === '/api/local/publish/builds' && c.req.method === 'POST' ? buildLimit(c, next) : localLimit(c, next)));
   app.use('/api/worlds', jsonBodyLimit(caps.worlds));
   app.use('/api/worlds/*', jsonBodyLimit(caps.worlds));
   app.use('/api/generators/*', jsonBodyLimit(caps.generators));
