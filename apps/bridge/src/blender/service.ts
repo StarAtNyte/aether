@@ -57,7 +57,7 @@ export interface BlenderServiceOptions {
   runBuilding?: (job: BuildingJob, signal?: AbortSignal) => Promise<{ code: number | null; log: string }>;
   /** The Setwright folder (default: `SETWRIGHT_ROOT`, else `setwright` beside this checkout). */
   setwrightRoot?: string;
-  /** Starts a scene's `setwright.sh` (tests replace it). */
+  /** Starts a scene's `setwright.py` (tests replace it). */
   runScene?: typeof runSceneProcess;
   /** Makes a concept sheet from a prompt when a brief comes without one (the local image backend). */
   concept?: (prompt: string, signal?: AbortSignal) => Promise<{ bytes: Uint8Array; mime: string }>;
@@ -334,7 +334,7 @@ export class BlenderService {
       case 'photoreal_review':
       case 'photoreal_open': {
         const root = this.setwrightRoot;
-        if (!existsSync(join(root, 'setwright.sh'))) throw new BridgeError('blender_unavailable', 'Photoreal places need Setwright on this computer: put it beside the Aether folder, or set SETWRIGHT_ROOT.');
+        if (!existsSync(join(root, 'setwright.py'))) throw new BridgeError('blender_unavailable', 'Photoreal places need Setwright on this computer: put it beside the Aether folder, or set SETWRIGHT_ROOT.');
         if (request.action === 'photoreal_review') {
           const id = request.input.id ?? latestScene(root);
           if (!id) throw new BridgeError('not_found', 'No scene was made here yet.');
@@ -373,7 +373,7 @@ export class BlenderService {
       if (!(await this.isEnabled())) throw new BridgeError('blender_unavailable', 'Blender is switched off in Settings → AI connection.');
       if (typeof plan.scene === 'string') return { kind: 'json', result: sceneProgress(this.setwrightRoot, plan.scene) };
       const job = plan.scene;
-      if (sceneRunning(job.dir)) throw new BridgeError('busy', `The scene "${job.id}" is being made already. Look at it with photoreal_review.`);
+      if (sceneRunning(this.setwrightRoot, job.id)) throw new BridgeError('busy', `The scene "${job.id}" is being made already. Look at it with photoreal_review.`);
       await this.runScene(job);
       const text = job.wait
         ? `The scene "${job.id}" is in the Rooms gallery of this checkout; reload the studio to see it. It is not published.`

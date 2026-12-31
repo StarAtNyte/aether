@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -10,18 +10,23 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-/** A service over a Setwright whose `setwright.sh` holds its lock until `scenes/<id>/go` exists. */
+/** A service over a Setwright whose `setwright.py` works until `scenes/<id>/go` exists. */
 async function service() {
   const root = mkdtempSync(join(tmpdir(), 'aether-room-'));
   dirs.push(root);
-  writeFileSync(join(root, 'setwright.sh'), `#!/usr/bin/env bash
-case "$1" in --publish) echo "push=\${NO_PUSH:-yes}"; [ "$2" = tea ]; exit;; esac
-run="$(dirname "$0")/scenes/$1"; exec 7> "$run/.lock"; flock -n 7 || exit 4
-echo "made: $2 photo=\${SCENE_PHOTO:+$(wc -c < "$SCENE_PHOTO")}"
-until [ -e "$run/go" ]; do sleep 0.05; done
-mkdir -p "$run/web"; touch "$run/web/.done"
+  writeFileSync(join(root, 'setwright.py'), `import os, sys, time
+args = sys.argv[1:]
+if args[0] == '--publish':
+    print('push=' + str('--no-push' not in args)); sys.exit(args[1] != 'tea')
+running = args[0] == '--running'
+run = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scenes', args[running])
+if running:
+    sys.exit(not (os.path.exists(run + '/busy') and not os.path.exists(run + '/go')))
+open(run + '/busy', 'w').close()
+print('made:', args[1], 'photo=%d' % os.path.getsize(args[args.index('--photo') + 1]), flush=True)
+while not os.path.exists(run + '/go'): time.sleep(.05)
+os.makedirs(run + '/web'); open(run + '/web/.done', 'w').close()
 `);
-  chmodSync(join(root, 'setwright.sh'), 0o755);
   const svc = new BlenderService({ dataDir: join(root, 'data'), ttlMs: 0, detect: () => ({ blender: '/x/blender', addon: null, uvx: null }), probeSocket: async () => false, setwrightRoot: root });
   await svc.setEnabled(true);
   const run = async (request: unknown, confirm = true) => {
@@ -60,14 +65,14 @@ describe('photoreal places', () => {
     await new Promise((r) => setTimeout(r, 200));
     expect((await run({ action: 'photoreal_review', input: { id: 'tea' } }, false)).result?.text).toContain('finished');
     expect((await run({ action: 'photoreal_open', input: { id: 'tea' } })).result?.text).toContain('not published');
-    expect(readFileSync(join(dir, 'scene.log'), 'utf8')).toContain('push=1');
+    expect(readFileSync(join(dir, 'scene.log'), 'utf8')).toContain('push=False');
   });
 
   it('refuses rooms it does not know, bad ids, and work without Setwright', async () => {
     const { root, svc, run } = await service();
     await expect(run({ action: 'photoreal_refine', input: { id: 'nowhere', notes: 'x' } })).rejects.toMatchObject({ code: 'not_found' });
     expect(BlenderPlanRequestSchema.safeParse({ action: 'photoreal_create', input: { id: '../x', description: 'x' } }).success).toBe(false);
-    rmSync(join(root, 'setwright.sh'));
+    rmSync(join(root, 'setwright.py'));
     await expect(svc.plan({ action: 'photoreal_review', input: {} })).rejects.toMatchObject({ code: 'blender_unavailable' });
   });
 });

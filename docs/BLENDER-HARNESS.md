@@ -71,7 +71,7 @@ tools in `packages/agent/src/blender.ts`.
 
 **Photoreal places** are made by Setwright, a folder of its own beside this repository (`../setwright`, or `SETWRIGHT_ROOT`): Claude Code
 plans, models and reviews, Codex draws a picture of each important object to model from, Cycles bakes the light. One of the two is
-enough: without Codex add your own photo, without Claude Code Codex models too. A run takes hours,
+enough: without Codex add your own photo, without Claude Code Codex models too. It is a Python program and runs on Linux, Windows and macOS. A run takes hours,
 goes on when Aether is closed, and keeps everything in `<setwright>/scenes/<id>/` (`scene.log`). `apps/bridge/src/blender/photoreal.ts`
 starts it. In the studio: Assets → Imports → Blender, or ask the assistant for a photoreal place. The older
 room-only scripts in `scripts/blender/aha3d/` made the gallery's rooms; `publish_room.sh` there still adds finished ones.
