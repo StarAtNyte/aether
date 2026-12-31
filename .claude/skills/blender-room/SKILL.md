@@ -5,6 +5,9 @@ description: Build a photoreal, walkable 3D room (or hall, showroom, interior) i
 
 # A photoreal room in Blender
 
+For a **new** place, indoors or outdoors, use Setwright when it is on this computer (`../setwright` beside this repository, or
+`SETWRIGHT_ROOT`): read its `SKILL.md` and follow that instead. What follows is for the rooms made here before.
+
 The bar: photographic, never cartoonish, for every object seen alone from close by, not only in the wide view.
 
 ## Make one

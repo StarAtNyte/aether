@@ -1,7 +1,7 @@
 /**
  * Assets → Imports → Blender: "Blender asset" (export from the user's Blender
- * and import as a user asset, like a dropped .glb), "Cycles render" and
- * "Cycles bake". Each one shows its Python for confirmation first. Disabled
+ * and import as a user asset, like a dropped .glb), "Cycles render",
+ * "Cycles bake" and photoreal places (made in the background for hours). Each one shows its Python for confirmation first. Disabled
  * with the local-only label on a hosted page or while Blender is not ready.
  */
 import { memo, useCallback, useState, type ReactElement } from 'react';
@@ -11,6 +11,12 @@ import { useAi } from '../ai/useAi';
 import { Dialog } from '../components/ui/Dialog';
 import { BLENDER_LOCAL_ONLY, blenderReady } from './available';
 
+/** A photoreal place's id from the first words of its description, or null while there are none. */
+function placeSlug(description: string): string | null {
+  const id = description.toLowerCase().replace(/^\s*(an?|the)\s+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^[-0-9]+/, '').slice(0, 32).replace(/-+$/, '');
+  return id.length > 1 ? id : null;
+}
+
 /** The Blender tools section. */
 export const BlenderTools = memo(function BlenderTools({ disabled }: { disabled: boolean }): ReactElement {
   const studio = useStudio();
@@ -18,6 +24,7 @@ export const BlenderTools = memo(function BlenderTools({ disabled }: { disabled:
   const ready = useAi(blenderReady);
   const [busy, setBusy] = useState<string | null>(null);
   const [object, setObject] = useState('');
+  const [place, setPlace] = useState('');
   const [picture, setPicture] = useState<{ title: string; src: string; text: string } | null>(null);
 
   const run = useCallback(
@@ -34,6 +41,7 @@ export const BlenderTools = memo(function BlenderTools({ disabled }: { disabled:
           await studio.assets.place(out.asset.id);
           toast(`Imported from Blender: ${out.asset.summary}`, 'success', 4);
         }
+        if (request.action === 'photoreal_create') toast(out.text.slice(0, 200), 'success', 8);
         if (out.image) setPicture({ title: label, src: out.image, text: out.text });
       } catch (e) {
         toast(e instanceof Error ? e.message.slice(0, 200) : 'Blender failed', 'error', 6);
@@ -65,6 +73,13 @@ export const BlenderTools = memo(function BlenderTools({ disabled }: { disabled:
         <input className="input input--sm" style={{ flex: '1 1 8em', minWidth: 0 }} placeholder="Object to bake" aria-label="Blender object to bake" value={object} disabled={off} maxLength={120} onChange={(e) => setObject(e.target.value)} />
         <button type="button" className="btn btn--sm" disabled={off || object.trim() === ''} title={tip} onClick={() => void run('Cycles bake', { action: 'bake', input: { object: object.trim() } })}>
           Cycles bake
+        </button>
+        <input className="input input--sm" style={{ flex: '1 1 14em', minWidth: 0 }} placeholder="Describe a photoreal place" aria-label="Photoreal place to make" value={place} disabled={off} maxLength={2000} onChange={(e) => setPlace(e.target.value)} />
+        <button type="button" className="btn btn--sm" disabled={off || placeSlug(place) === null} title={tip} onClick={() => void run('Make a photoreal place', { action: 'photoreal_create', input: { id: placeSlug(place)!, description: place.trim() } })}>
+          Make place
+        </button>
+        <button type="button" className="btn btn--sm" disabled={off} title={tip} onClick={() => void run('Place progress', { action: 'photoreal_review', input: {} })}>
+          Place progress
         </button>
       </div>
       {picture && (

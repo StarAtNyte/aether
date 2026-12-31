@@ -188,6 +188,10 @@ export const BLENDER_TOOL_ACTIONS: Readonly<Record<string, BlenderAction>> = {
   building_create: 'building_create',
   building_revise: 'building_revise',
   building_review: 'building_review',
+  photoreal_create: 'photoreal_create',
+  photoreal_refine: 'photoreal_refine',
+  photoreal_review: 'photoreal_review',
+  photoreal_open: 'photoreal_open',
 };
 
 const briefSchema = {
@@ -306,10 +310,37 @@ export const BLENDER_BUILDING_TOOLS: ToolDef[] = [
   },
 ];
 
+const placeId = { type: 'string', pattern: '^[a-z][a-z0-9-]{1,39}$' } as const;
+
+/** Photoreal places (the Setwright workflow on this computer; see docs/BLENDER-HARNESS.md, "Photoreal places"). */
+export const BLENDER_PHOTOREAL_TOOLS: readonly ToolDef[] = [
+  {
+    name: 'photoreal_create',
+    description:
+      "Make a photoreal, walkable place in Blender, indoors (room, shop, hall) or outdoors (street, courtyard, garden, about 25 m across at most), from a description or the user's picture: Claude Code plans it, models every object from pictures Codex draws, reviewers send it back until it looks real, and Cycles bakes its light by day and by night. Only when the user asks for a photoreal or Blender place; ordinary ones are built with the other tools. It runs for HOURS in the background: start it, say so, and stop; do not wait or poll. An interrupted one goes on when created again with the same id. The user must allow it.",
+    inputSchema: { type: 'object', additionalProperties: false, required: ['id', 'description'], properties: { id: { ...placeId, description: 'New slug for each place, e.g. "tea-room"' }, description: { type: 'string', maxLength: 2000, description: "The place in the user's words: kind, style, light, main things, what lies beyond" }, photo: { type: 'string', description: "Optional: the user's picture of the place, a PNG, JPEG or WebP data URL" } } },
+  },
+  {
+    name: 'photoreal_refine',
+    description: "More rounds of review and repair on a finished photoreal_create place, starting with what the user wants better in their words, then a new light bake. Hours, in the background. The user must allow it.",
+    inputSchema: { type: 'object', additionalProperties: false, required: ['id', 'notes'], properties: { id: placeId, notes: { type: 'string', maxLength: 2000 } } },
+  },
+  {
+    name: 'photoreal_review',
+    description: 'How far a photoreal_create place is: its state, the end of its log, what the last review found, and its newest picture. Without id: the one worked on last.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { id: placeId } },
+  },
+  {
+    name: 'photoreal_open',
+    description: "Add a finished photoreal place to the Rooms gallery of the user's own Aether, to walk in it. Nothing is published. The user must allow it.",
+    inputSchema: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: placeId } },
+  },
+];
+
 /** The agent's Blender tools over a host (see `AgentOptions.blender`). */
 export function createBlenderToolRunner(deps: BlenderHostDeps): HostToolRunner {
   return {
-    tools: [...BLENDER_TOOLS, ...BLENDER_CHARACTER_TOOLS, ...BLENDER_BUILDING_TOOLS],
+    tools: [...BLENDER_TOOLS, ...BLENDER_CHARACTER_TOOLS, ...BLENDER_BUILDING_TOOLS, ...BLENDER_PHOTOREAL_TOOLS],
     async run(name, input, signal) {
       const action = BLENDER_TOOL_ACTIONS[name];
       if (!action) return { text: `Unknown Blender tool "${name.slice(0, 40)}".`, isError: true };

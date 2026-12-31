@@ -31,6 +31,7 @@ import { BLENDER_HOST, BLENDER_PORT, connectBlenderMcp, type BlenderMcpSession }
 import { bakeCode, exportGlbCode, parseResult, renderCode } from './templates';
 import { characterJob, characterPlanText, conceptPrompt, defaultCharacterScript, ensureJobDir, readCharacterOutputs, runCharacterProcess, runPipelineProcess, summarizeReport, writeDataUrl, type CharacterJob } from './characters';
 import { BUILDING_TIMEOUT_MS, buildingJob, buildingPlanText, defaultBuildingScript, readBuildingOutputs, summarizeBuildingReport, type BuildingJob } from './buildings';
+import { defaultSetwrightRoot, latestScene, sceneJob, scenePlanText, sceneProgress, sceneRunning, runSceneProcess, type SceneJob } from './photoreal';
 import { existsSync } from 'node:fs';
 import type { CharacterBrief } from '@aether/agent/blender';
 
@@ -54,6 +55,10 @@ export interface BlenderServiceOptions {
   buildingScript?: string;
   /** Runs a building build's Blender process (tests replace it). */
   runBuilding?: (job: BuildingJob, signal?: AbortSignal) => Promise<{ code: number | null; log: string }>;
+  /** The Setwright folder (default: `SETWRIGHT_ROOT`, else `setwright` beside this checkout). */
+  setwrightRoot?: string;
+  /** Starts a scene's `setwright.sh` (tests replace it). */
+  runScene?: typeof runSceneProcess;
   /** Makes a concept sheet from a prompt when a brief comes without one (the local image backend). */
   concept?: (prompt: string, signal?: AbortSignal) => Promise<{ bytes: Uint8Array; mime: string }>;
   /** Is something listening on 127.0.0.1:port? */
@@ -78,6 +83,8 @@ interface StoredPlan {
   character?: { job: CharacterJob; brief: Record<string, unknown> | null; sheet?: string; notes?: string; glb: boolean };
   /** A building pipeline run (a headless Blender process, like a character's). */
   building?: { job: BuildingJob; brief: Record<string, unknown> | null; glb: boolean };
+  /** A Setwright run, or the id of a scene to report on. */
+  scene?: SceneJob | string;
   expiresAt: number;
 }
 
@@ -118,7 +125,12 @@ export class BlenderService {
   private readonly buildingScript: string;
   private readonly runBuilding: NonNullable<BlenderServiceOptions['runBuilding']>;
 
+  private readonly setwrightRoot: string;
+  private readonly runScene: typeof runSceneProcess;
+
   constructor(opts: BlenderServiceOptions) {
+    this.setwrightRoot = opts.setwrightRoot ?? defaultSetwrightRoot();
+    this.runScene = opts.runScene ?? runSceneProcess;
     this.characterScript = opts.characterScript ?? defaultCharacterScript();
     this.runCharacter = opts.runCharacter ?? runCharacterProcess;
     this.concept = opts.concept;
@@ -317,6 +329,29 @@ export class BlenderService {
         }
         break;
       }
+      case 'photoreal_create':
+      case 'photoreal_refine':
+      case 'photoreal_review':
+      case 'photoreal_open': {
+        const root = this.setwrightRoot;
+        if (!existsSync(join(root, 'setwright.sh'))) throw new BridgeError('blender_unavailable', 'Photoreal places need Setwright on this computer: put it beside the Aether folder, or set SETWRIGHT_ROOT.');
+        if (request.action === 'photoreal_review') {
+          const id = request.input.id ?? latestScene(root);
+          if (!id) throw new BridgeError('not_found', 'No scene was made here yet.');
+          stored = { action: request.action, python, scene: id, expiresAt };
+          break;
+        }
+        const { id } = request.input;
+        if (request.action !== 'photoreal_create' && !existsSync(join(root, 'scenes', id))) throw new BridgeError('not_found', `No scene "${id}" was made here yet: create it first.`);
+        const job =
+          request.action === 'photoreal_create'
+            ? sceneJob(root, id, [id, request.input.description], request.input.photo ? { photo: request.input.photo } : {})
+            : request.action === 'photoreal_refine'
+              ? sceneJob(root, id, ['--refine', id, request.input.notes])
+              : sceneJob(root, id, ['--publish', id], { open: true });
+        stored = { action: request.action, python, code: scenePlanText(job), scene: job, expiresAt };
+        break;
+      }
     }
     this.plans.set(planId, stored);
     return { planId, action: stored.action, python, ...(stored.code !== undefined ? { code: stored.code } : {}), expiresAt };
@@ -334,6 +369,17 @@ export class BlenderService {
     }
     if (plan.python && !confirm) throw new BridgeError('confirmation_required', 'This Blender action runs Python: it needs your confirmation in the studio.');
     this.plans.delete(planId);
+    if (plan.scene !== undefined) {
+      if (!(await this.isEnabled())) throw new BridgeError('blender_unavailable', 'Blender is switched off in Settings → AI connection.');
+      if (typeof plan.scene === 'string') return { kind: 'json', result: sceneProgress(this.setwrightRoot, plan.scene) };
+      const job = plan.scene;
+      if (sceneRunning(job.dir)) throw new BridgeError('busy', `The scene "${job.id}" is being made already. Look at it with photoreal_review.`);
+      await this.runScene(job);
+      const text = job.wait
+        ? `The scene "${job.id}" is in the Rooms gallery of this checkout; reload the studio to see it. It is not published.`
+        : `The scene "${job.id}" is being made in the background. It takes hours and goes on when Aether is closed. photoreal_review tells how far it is. Log: ${job.log}`;
+      return { kind: 'json', result: { text } };
+    }
     if (plan.building) {
       if (!(await this.isEnabled())) throw new BridgeError('blender_unavailable', 'Blender is switched off in Settings → AI connection.');
       const job = this.chain.then(() => this.executeBuilding(plan, signal));

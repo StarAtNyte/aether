@@ -22,6 +22,10 @@ const ACTION_TEXT: Record<GateRequest['action'], string> = {
   building_create: 'Build a building with the Blender building kit (a separate headless Blender run on this computer), then import it into this project.',
   building_revise: 'Rebuild a building with the Blender building kit from these notes, then import it into this project.',
   building_review: 'Re-check a building made by the Blender building kit (its QA report and stills).',
+  photoreal_create: 'Make a photoreal place with Setwright. It runs for hours in the background.',
+  photoreal_refine: 'Refine a finished photoreal place with Setwright from these notes. It runs for hours in the background.',
+  photoreal_review: 'See how far a photoreal place is.',
+  photoreal_open: 'Add a finished photoreal place to the Rooms gallery of this checkout, without publishing it.',
 };
 
 /** The dialog body. */

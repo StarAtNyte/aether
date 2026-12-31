@@ -55,6 +55,10 @@ Role passes. The same work is looked at in three roles, in this order, every pas
 | `building_create` | `building_create` | yes | the building kit from a brief (below) |
 | `building_revise` | `building_revise` | yes | rebuild a building with notes |
 | `building_review` | `building_review` | yes | the QA report and stills of a building |
+| `photoreal_create` | `photoreal_create` | yes | a photoreal place, indoors or outdoors, from a description or a picture (hours, in the background) |
+| `photoreal_refine` | `photoreal_refine` | yes | more rounds on a finished one, with notes |
+| `photoreal_review` | `photoreal_review` | no | how far one is, its last review and newest picture |
+| `photoreal_open` | `photoreal_open` | yes | a finished one into this checkout's gallery, not published |
 
 The first six drive the user's own Blender through the MCP for Blender server. The character and building actions run a separate
 headless Blender (`blender -b --factory-startup -P scripts/blender/character/build.py -- …`) in a folder per character
@@ -64,6 +68,12 @@ a running MCP session (buildings likewise in `<data>/blender/buildings/<id>/`: `
 the GLBs). Contracts: `packages/agent/src/bridge/blender-protocol.ts` (inputs, `CharacterBriefSchema`,
 `BuildingBriefSchema`, the run result's `glb`), `apps/bridge/src/blender/service.ts`, `characters.ts` and `buildings.ts`,
 tools in `packages/agent/src/blender.ts`.
+
+**Photoreal places** are made by Setwright, a folder of its own beside this repository (`../setwright`, or `SETWRIGHT_ROOT`): Claude Code
+plans, models and reviews, Codex draws a picture of each important object to model from, Cycles bakes the light. A run takes hours,
+goes on when Aether is closed, and keeps everything in `<setwright>/scenes/<id>/` (`scene.log`). `apps/bridge/src/blender/photoreal.ts`
+starts it. In the studio: Assets → Imports → Blender, or ask the assistant for a photoreal place. The older
+room-only scripts in `scripts/blender/aha3d/` made the gallery's rooms; `publish_room.sh` there still adds finished ones.
 
 How the assistant should use them: write the brief and design first; build; look (`blender_look`, the turnaround a
 character action returns); critique against the brief in the three roles; revise with specific notes; place the result

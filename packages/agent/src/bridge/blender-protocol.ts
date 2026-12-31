@@ -37,11 +37,15 @@ export const BLENDER_ACTIONS = [
   'building_create',
   'building_revise',
   'building_review',
+  'photoreal_create',
+  'photoreal_refine',
+  'photoreal_review',
+  'photoreal_open',
 ] as const;
 /** One Blender action. */
 export type BlenderAction = (typeof BLENDER_ACTIONS)[number];
 /** Actions that run Python in Blender: confirmation required on every run. */
-export const BLENDER_PYTHON_ACTIONS: readonly BlenderAction[] = ['execute_blender_code', 'export_glb', 'render', 'bake', 'character_create', 'character_revise', 'character_review', 'building_create', 'building_revise', 'building_review'];
+export const BLENDER_PYTHON_ACTIONS: readonly BlenderAction[] = ['execute_blender_code', 'export_glb', 'render', 'bake', 'character_create', 'character_revise', 'character_review', 'building_create', 'building_revise', 'building_review', 'photoreal_create', 'photoreal_refine', 'photoreal_open'];
 /** Actions of the character pipeline (a headless Blender run of `scripts/blender/character/build.py`, no MCP session). */
 export const BLENDER_CHARACTER_ACTIONS: readonly BlenderAction[] = ['character_create', 'character_revise', 'character_review'];
 /** Actions of the building pipeline (a headless Blender run of `scripts/blender/building/build.py`, no MCP session). */
@@ -183,6 +187,14 @@ export const BlenderInputs = {
   building_revise: z.object({ id: characterId, notes: z.string().min(1).max(2000), brief: z.record(z.string(), z.unknown()).optional() }).strict(),
   /** The QA report and stills of a building made before (rendered again). */
   building_review: z.object({ id: characterId }).strict(),
+  /** Make a photoreal place, indoors or outdoors, from a description or the user's picture (hours, in the background). The same id goes on. */
+  photoreal_create: z.object({ id: characterId, description: z.string().min(1).max(2000), photo: sheetImage.optional() }).strict(),
+  /** More rounds of review and repair on a finished one, with what should be better, and a new bake (hours). */
+  photoreal_refine: z.object({ id: characterId, notes: z.string().min(1).max(2000) }).strict(),
+  /** How far one is, and its newest picture (default: the one worked on last). */
+  photoreal_review: z.object({ id: characterId.optional() }).strict(),
+  /** Add a finished one to this checkout's Rooms gallery, without publishing it. */
+  photoreal_open: z.object({ id: characterId }).strict(),
 } as const satisfies Record<BlenderAction, z.ZodType>;
 
 /** `POST …/blender/plan` body. */
@@ -199,6 +211,10 @@ export const BlenderPlanRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('building_create'), input: BlenderInputs.building_create }).strict(),
   z.object({ action: z.literal('building_revise'), input: BlenderInputs.building_revise }).strict(),
   z.object({ action: z.literal('building_review'), input: BlenderInputs.building_review }).strict(),
+  z.object({ action: z.literal('photoreal_create'), input: BlenderInputs.photoreal_create }).strict(),
+  z.object({ action: z.literal('photoreal_refine'), input: BlenderInputs.photoreal_refine }).strict(),
+  z.object({ action: z.literal('photoreal_review'), input: BlenderInputs.photoreal_review }).strict(),
+  z.object({ action: z.literal('photoreal_open'), input: BlenderInputs.photoreal_open }).strict(),
 ]);
 /** A plan request. */
 export type BlenderPlanRequest = z.infer<typeof BlenderPlanRequestSchema>;
